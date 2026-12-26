@@ -1,3 +1,35 @@
+# Наша сотня
+
+This guide applies to the whole repository. Keep the generated Next.js blocks below intact.
+
+## Development
+
+- Use Node 24 and npm. Install dependencies with `npm ci` and start the local server with `npm run dev`. To choose a port, use `npm run dev -- -p 3210`.
+- Keep `NEON_CONN_STRING`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` in the ignored root `.env`. Keep credentials server-side and out of logs, fixtures and commits.
+- The app is a read-only music library. Visitors can browse, play and compare playlists without signing in.
+
+## UI and playback
+
+- Write interface text, accessibility labels and errors in Russian. Preserve original playlist titles and artist credits. Use the existing Russian pluralization helpers for counts.
+- Design for phones first. Reuse Golos Text, Lucide icons, Radix controls and the theme variables in `app/globals.css`. Keep surfaces flat, avoid gradients and promotional copy, and support system, light and dark themes.
+- Keep the shared player mounted across navigation. The library layout and `app/collection.tsx` own the shell and TanStack Query client. `app/player.tsx` owns the queue, provider controls and playback lifecycle.
+- Keep the Spotify and YouTube selector visible before playback. Spotify embeds handle playback independently of server-side catalog credentials. A preview is a valid playback result.
+- Preserve shareable playlist slugs, track anchors and comparison URLs. Check that direct navigation, refresh and browser history work after routing changes.
+
+## Data and matching
+
+- Neon PostgreSQL is the runtime source of truth. Read through Drizzle in `db/` and expose data through `app/[endpoint]/route.ts`. The CSV exports and legacy cache are import fixtures.
+- Change `db/schema.ts`, run `npm run db:generate` and review the generated SQL. Commit migrations and Drizzle metadata together. Check which database the environment targets before running commands that write to it.
+- For a fresh database, run `npm run db:migrate`, `npm run db:import`, then `npm run db:links`. See `README.md` for the behavior on an existing collection.
+- Keep Spotify lookups limited to known track IDs. Reuse the cache and persisted rate limits in `db/catalog.ts`. Keep browsing functional when Spotify is unavailable.
+- Use imported titles and artist credits for comparisons. Keep normalization in `lib/music.ts` and matching in `lib/compare.ts`. Count each composition and primary artist once per playlist. Preserve the distinction between symmetric Jaccard similarity and each playlist's directional overlap.
+
+## Verification
+
+- For application changes, run `npm run build`, `npm run typecheck`, then `npm test`. Playwright starts the production build on port 3202, so rebuild after code changes. Use `CHROME` to select an existing Chromium executable.
+- Browser tests expect the migrated collection and mock external music services. Keep provider tests deterministic and distinguish simulated playback from live playback in reports.
+- For UI changes, check narrow mobile and desktop layouts, both color themes, long titles and the bottom player. For matching changes, cover duplicate versions, zero overlap and group selections in `tests/matches.spec.ts`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
