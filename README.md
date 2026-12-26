@@ -1,10 +1,18 @@
 # Наша сотня
 
-Read-only playlist browser built with Next.js, TypeScript, TanStack Query, Tailwind, Drizzle and Neon PostgreSQL. Browsing and search require no visitor login.
+Playlist browser built with Next.js, TypeScript, TanStack Query, Tailwind, Drizzle and Neon PostgreSQL. Browsing and search require no visitor login.
 
 ## Run locally
 
 Use Node 24 and run `npm ci`. Create an ignored `.env` in the project root with `NEON_CONN_STRING`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. Keep all three server-side. Run `npm run dev` and open http://localhost:3000.
+
+## Optional Telegram login
+
+Set `TG_CLIENT_ID` and `TG_CLIENT_SECRET` from BotFather's Login Widget in the ignored `.env`. For local testing, set `APP_URL=http://127.0.0.1:3210` and register `http://127.0.0.1:3210/auth/telegram/callback` in BotFather. Run `npm run dev -- -p 3210` and open the exact `APP_URL` so the callback and the app share cookies. Use HTTPS for deployment.
+
+Login requests only `openid profile`. The server verifies Telegram's ID token at login, then issues a random HTTP-only session cookie valid for 30 days. Neon stores only a hash of the session token. Signing out revokes that session. Each sign-in refreshes the name and avatar in Neon using the verified Telegram subject. A unique case-insensitive match between the current Telegram username and an imported member links the two once. Username changes cannot transfer an existing link. A recycled username can still claim an unlinked member, so check the imported handles before enabling sign-in.
+
+Signed-in users can like tracks and comment on tracks or playlists. Linked users can also mark tracks as listened to. Activity follows the track ID across playlists. Bulk marking fills gaps and bulk removal clears only indirect marks on the playlist's tracks. All three visibility settings default to private. Public activity is visible to guests, except for individually hidden comments. Playlist titles, membership, and track order remain read-only.
 
 ## Database
 

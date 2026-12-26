@@ -5,5 +5,13 @@ export default defineConfig({
   use: { baseURL, launchOptions: { executablePath: process.env.CHROME } },
   webServer: process.env.EXTERNAL_SERVER
     ? undefined
-    : { command: "npm run start -- -p 3202", wait: { stdout: /Ready in/ } },
+    : {
+        command: "npm run start -- -p 3202",
+        env: {
+          APP_URL: baseURL,
+          TG_CLIENT_ID: "123",
+          TG_CLIENT_SECRET: "fixture",
+        },
+        wait: { stdout: /Ready in/ },
+      },
 });

@@ -79,7 +79,7 @@
 @media (min-width: 801px) {
   .with-matches .track-head,
   .with-matches .track {
-    grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) 84px 40px 40px;
+    grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) 84px 40px 78px;
     gap: 9px;
   }
   .with-matches .number {
@@ -93,7 +93,7 @@
   }
   .with-matches .track-head,
   .with-matches .track {
-    grid-template-columns: 26px minmax(0, 1.35fr) minmax(0, 1fr) 66px 32px 32px;
+    grid-template-columns: 26px minmax(0, 1.35fr) minmax(0, 1fr) 66px 32px 70px;
     gap: 5px;
   }
   .with-matches .number {

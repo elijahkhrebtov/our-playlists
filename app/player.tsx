@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useEffectEvent } from "react";
+import { TrackActivity } from "./activity";
 import { Track, query } from "../lib/music";
 import { api } from "../lib/api";
 import { Art, Popup, usePreference } from "./ui";
@@ -144,12 +145,13 @@ export function useQueue() {
   };
 }
 type Props = {
+  trackIds: Record<string, string>;
   queue: ReturnType<typeof useQueue>;
   first?: Track;
   list: Track[];
   meta: (track: Track) => Meta;
 };
-export function Player({ queue, first, list, meta }: Props) {
+export function Player({ queue, first, list, meta, trackIds }: Props) {
   const { playing, shuffle, repeat, paused, setPaused } = queue,
     t = playing?.track ?? first;
   const { useSp } = queue;
@@ -470,7 +472,11 @@ export function Player({ queue, first, list, meta }: Props) {
             <ChevronDown />
           </button>
           Сейчас играет
-          <span />
+          {t ? (
+            <TrackActivity key={t.id} id={trackIds[t.id]} title={t.n} />
+          ) : (
+            <span />
+          )}
         </div>
       )}
       <div

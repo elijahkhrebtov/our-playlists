@@ -1,3 +1,4 @@
+import { useImportedProfiles } from "./profiles";
 import { test, expect } from "@playwright/test";
 import { load } from "../scripts/legacy";
 import { compare } from "../lib/compare";
@@ -19,6 +20,7 @@ test("guests can browse and sort but cannot edit", async ({
   await page.route("**/catalog?*", (route) =>
     route.fulfill({ status: 503, json: { error: "offline" } }),
   );
+  await useImportedProfiles(page);
   await page.goto("/");
   await expect(page.locator("li")).toHaveCount(people[0].tracks.length);
   await expect(page.locator("li").first()).toContainText("Dark Horse");
@@ -80,6 +82,7 @@ test("Spotify details update the visible list while preserving the imported titl
       },
     }),
   );
+  await useImportedProfiles(page);
   await page.goto("/");
   const row = page.locator("li").first();
   await expect(row).toContainText(t.n);
@@ -118,6 +121,7 @@ window.onSpotifyIframeApiReady({createController(node,opts,cb){
 }})`,
     }),
   );
+  await useImportedProfiles(page);
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass("dark");
   await page.locator("aside .theme").click();

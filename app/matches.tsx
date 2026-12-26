@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useLibrary } from "./collection";
+import { Help } from "./activity";
 import { Art, Theme, trackCount, usePreference } from "./ui";
 import { artistsLabel, percent, noun } from "./shared";
 import { Share, SourcePicker } from "./views";
@@ -90,7 +91,7 @@ function Pick({
         aria-label={title}
         title={item ? item.owner + " · " + item.title : title}
       >
-        {item && <Art src={item.cover} />}
+        {item && <Art src={item.avatar ?? item.cover} />}
         <span className="min-w-0 flex-1">
           <small>{title}</small>
           <b className="truncate">
@@ -154,7 +155,7 @@ function Pick({
                         )
                   }
                 >
-                  <Art src={x.cover} />
+                  <Art src={x.avatar ?? x.cover} />
                   <span className="flex-1 min-w-0 truncate">
                     {x.owner} · {x.title}
                     <small>{trackCount(people[i].tracks.length)}</small>
@@ -260,7 +261,7 @@ function Ranking({ a }: { a: number }) {
           <div className="ranking">
             {rows.map((r) => (
               <Link key={r.b} className="m-rank" href={path(p, a, [r.b])}>
-                <Art src={p[r.b].cover} />
+                <Art src={p[r.b].avatar ?? p[r.b].cover} />
                 <div className="min-w-0 flex-1">
                   <b className="truncate">
                     {p[r.b].owner} · {p[r.b].title}
@@ -535,13 +536,13 @@ function Matrix() {
           <span className="corner" />
           {p.map((x) => (
             <span className="col" key={x.slug} title={x.owner}>
-              <Art src={x.cover} alt={x.owner} />
+              <Art src={x.avatar ?? x.cover} alt={x.owner} />
             </span>
           ))}
           {matches.matrix.map((row, i) => (
             <div className="heat-row" key={i}>
               <div className="axis">
-                <Art src={p[i].cover} />
+                <Art src={p[i].avatar ?? p[i].cover} />
                 {p[i].owner}
               </div>
               {row.map((r) => {
@@ -612,6 +613,7 @@ export default function Matches({
         <h1>Совпадения</h1>
         <Share title="Совпадения" />
         <div className="mobile">
+          <Help />
           <Theme />
         </div>
       </div>

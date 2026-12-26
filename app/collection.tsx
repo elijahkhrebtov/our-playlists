@@ -20,6 +20,7 @@ import type { Meta, Track, CollectionData, Playlist } from "../lib/music";
 import { compare } from "../lib/compare";
 import { api } from "../lib/api";
 import { useQueue, Player } from "./player";
+import { TelegramLogin, Help, ActivityProvider, useProfiles } from "./activity";
 import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
 
 type Library = CollectionData & {
@@ -37,7 +38,9 @@ export default function App({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
-      <Shell>{children}</Shell>
+      <ActivityProvider>
+        <Shell>{children}</Shell>
+      </ActivityProvider>
     </QueryClientProvider>
   );
 }
@@ -95,11 +98,18 @@ function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
     router = useRouter(),
     queue = useQueue();
-  const { data, isError, refetch } = useQuery({
+  const {
+    data: library,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["library"],
     queryFn: () => api<CollectionData>("/collection"),
     staleTime: 60000,
   });
+  const profiles = useProfiles(library?.playlists);
+  const data =
+    library && profiles ? { ...library, playlists: profiles } : undefined;
   const home = path === "/",
     search = path === "/search",
     matching = path.startsWith("/matches");
@@ -197,6 +207,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <img alt="" src="/icon.svg" width="36" height="36" />
               Наша сотня
             </Link>
+            <Help />
             <Theme />
           </div>
           <Link
@@ -213,6 +224,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <Blend size={19} />
             Совпадения
           </Link>
+          <TelegramLogin />
           <h2>
             Плейлисты <span>{data.playlists.length}</span>
           </h2>
@@ -231,6 +243,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <Player
+          trackIds={data.trackIds}
           queue={queue}
           first={playerList[0]}
           list={playerList}

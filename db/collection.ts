@@ -19,6 +19,7 @@ export async function collection() {
       name: members.name,
       telegram: members.telegram,
       id: entries.id,
+      trackId: entries.trackId,
       legacy: entries.legacyId,
       title: tracks.title,
       artist: tracks.artistCredit,
@@ -43,12 +44,14 @@ export async function collection() {
       and(eq(file.trackId, tracks.id), eq(file.provider, "local")),
     )
     .orderBy(members.position, entries.position);
+  const trackIds: Record<string, string> = {};
   const lists: Playlist[] = [];
   const people = new Map<string, Member>();
   const metadata: Record<string, Meta> = {};
   for (const r of rows) {
     if (!people.has(r.member))
       lists.push({
+        id: r.playlistId,
         slug: r.slug ?? r.playlistId,
         cover: r.cover,
         spotifyId: r.spotifyId,
@@ -63,6 +66,7 @@ export async function collection() {
     people.set(r.member, m);
     if (!r.id) continue;
     const id = r.legacy ?? r.id;
+    trackIds[id] = r.trackId!;
     m.tracks.push({
       id,
       n: r.title!,
@@ -74,5 +78,5 @@ export async function collection() {
     if (r.album || r.img)
       metadata[id] = { al: r.album ?? undefined, img: r.img ?? undefined };
   }
-  return { playlists: lists, people: [...people.values()], metadata };
+  return { trackIds, playlists: lists, people: [...people.values()], metadata };
 }

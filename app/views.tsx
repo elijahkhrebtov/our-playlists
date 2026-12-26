@@ -21,6 +21,7 @@ import {
   Music2,
 } from "lucide-react";
 import { useLibrary, PlaylistItem } from "./collection";
+import { Help, TrackActivity, PlaylistActivity } from "./activity";
 import { Art, Owner, Popup, SpotifyMark, trackCount, Theme } from "./ui";
 import type { Track } from "../lib/music";
 import { Stack, artistsLabel } from "./shared";
@@ -136,7 +137,8 @@ export function SourcePicker() {
   );
 }
 export function PlaylistView() {
-  const { playlists, people, index, queue, meta, matches } = useLibrary();
+  const { trackIds, playlists, people, index, queue, meta, matches } =
+    useLibrary();
   const [q, setQ] = useState(""),
     [by, sort] = useState(0),
     [sticky, stick] = useState(false);
@@ -228,6 +230,7 @@ export function PlaylistView() {
         )}{" "}
         {!sticky && (
           <div className="mobile">
+            <Help />
             <Theme />
           </div>
         )}
@@ -309,6 +312,7 @@ export function PlaylistView() {
           <SourcePicker />
         </div>
       </div>
+      <PlaylistActivity p={p} ids={tracks.map((t) => trackIds[t.id])} />
       <div className="tools">
         <Filter value={q} set={setQ} />
         <Popup
@@ -341,7 +345,7 @@ function Rows({
   list: Track[];
   owners?: Map<string, number[]>;
 }) {
-  const { queue, meta, playlists, matches, index } = useLibrary();
+  const { trackIds, queue, meta, playlists, matches, index } = useLibrary();
   const [limit, show] = useState(60);
   const [added, notify] = useState<Track>();
   useEffect(() => {
@@ -435,43 +439,46 @@ function Rows({
               <time className="desktop">
                 {m.duration ? fmt(m.duration / 1000) : ""}
               </time>
-              <Popup
-                label={"Действия: " + t.n}
-                options={[
-                  {
-                    text: "В очередь",
-                    icon: <ListPlus />,
-                    action: () => {
-                      queue.enqueue(t);
-                      notify(t);
+              <div className="row-actions">
+                <TrackActivity id={trackIds[t.id]} title={t.n} />
+                <Popup
+                  label={"Действия: " + t.n}
+                  options={[
+                    {
+                      text: "В очередь",
+                      icon: <ListPlus />,
+                      action: () => {
+                        queue.enqueue(t);
+                        notify(t);
+                      },
                     },
-                  },
-                  ...(indices?.map((j) => ({
-                    text: playlists[j].title,
-                    icon: <Music2 />,
-                    href: "/playlists/" + playlists[j].slug,
-                  })) ?? []),
-                  ...(t.sp
-                    ? [
-                        {
-                          text: "Открыть в Spotify",
-                          icon: <SpotifyMark />,
-                          href: "https://open.spotify.com/track/" + t.sp,
-                        },
-                      ]
-                    : []),
-                  {
-                    text: "Открыть в YouTube",
-                    icon: <ExternalLink />,
-                    href: t.yt
-                      ? "https://youtu.be/" + t.yt
-                      : "https://www.youtube.com/results?search_query=" +
-                        encodeURIComponent(t.a + " " + t.n),
-                  },
-                ]}
-              >
-                <Ellipsis />
-              </Popup>
+                    ...(indices?.map((j) => ({
+                      text: playlists[j].title,
+                      icon: <Music2 />,
+                      href: "/playlists/" + playlists[j].slug,
+                    })) ?? []),
+                    ...(t.sp
+                      ? [
+                          {
+                            text: "Открыть в Spotify",
+                            icon: <SpotifyMark />,
+                            href: "https://open.spotify.com/track/" + t.sp,
+                          },
+                        ]
+                      : []),
+                    {
+                      text: "Открыть в YouTube",
+                      icon: <ExternalLink />,
+                      href: t.yt
+                        ? "https://youtu.be/" + t.yt
+                        : "https://www.youtube.com/results?search_query=" +
+                          encodeURIComponent(t.a + " " + t.n),
+                    },
+                  ]}
+                >
+                  <Ellipsis />
+                </Popup>
+              </div>
             </li>
           );
         })}
@@ -522,6 +529,7 @@ export function SearchView() {
       <div className="flex items-center justify-between">
         <h1>Поиск</h1>
         <div className="mobile">
+          <Help />
           <Theme />
         </div>
       </div>

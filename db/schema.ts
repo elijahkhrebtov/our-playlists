@@ -1,5 +1,8 @@
+import { sql } from "drizzle-orm";
 import type { Meta } from "../lib/music";
 import {
+  boolean,
+  check,
   pgTable,
   jsonb,
   uuid,
@@ -116,6 +119,72 @@ export const spotifyCache = pgTable(
   {
     spotifyId: text().primaryKey(),
     metadata: jsonb().$type<Meta>().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.expiresAt)],
+);
+
+export const users = pgTable("users", {
+  id: id(),
+  subject: text().notNull().unique(),
+  name: text().notNull(),
+  username: text(),
+  avatar: text(),
+  publicListens: boolean().notNull().default(false),
+  publicLikes: boolean().notNull().default(false),
+  publicComments: boolean().notNull().default(false),
+  createdAt: created(),
+});
+const userId = () =>
+  uuid()
+    .notNull()
+    .references(() => users.id);
+export const owners = pgTable("playlist_owners", {
+  userId: userId().primaryKey(),
+  memberId: uuid()
+    .notNull()
+    .unique()
+    .references(() => members.id),
+});
+const reaction = () => ({
+  userId: userId(),
+  trackId: uuid()
+    .notNull()
+    .references(() => tracks.id),
+});
+export const listens = pgTable(
+  "listens",
+  {
+    ...reaction(),
+    viaPlaylist: boolean().notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.trackId] })],
+);
+export const likes = pgTable("likes", reaction(), (t) => [
+  primaryKey({ columns: [t.userId, t.trackId] }),
+]);
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    userId: userId(),
+    playlistId: uuid().references(() => playlists.id),
+    trackId: uuid().references(() => tracks.id),
+    body: text().notNull(),
+    hidden: boolean().notNull().default(false),
+    createdAt: created(),
+  },
+  (t) => [
+    check("one_target", sql`num_nonnulls(${t.trackId}, ${t.playlistId}) = 1`),
+    index().on(t.userId),
+  ],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text().primaryKey(),
+    userId: userId(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index().on(t.expiresAt)],

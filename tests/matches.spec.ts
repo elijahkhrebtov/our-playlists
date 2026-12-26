@@ -1,3 +1,4 @@
+import { useImportedProfiles } from "./profiles";
 import { expect, test } from "@playwright/test";
 import { compare, within } from "../lib/compare";
 import { load } from "../scripts/legacy";
@@ -57,6 +58,7 @@ test.describe("Совпадения", () => {
     await page.route("**/*", (r) =>
       r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
     );
+    await useImportedProfiles(page);
     await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
   });
   test("overview, filtered songs, artist drilldown and matrix deep link", async ({

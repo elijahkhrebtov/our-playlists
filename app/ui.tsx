@@ -66,6 +66,20 @@ export function Owner({
   list: Playlist;
   arrow?: boolean;
 }) {
+  const name = (
+    <>
+      {list.avatar && (
+        <img
+          className="avatar"
+          alt=""
+          src={list.avatar}
+          referrerPolicy="no-referrer"
+        />
+      )}
+      <span className="truncate">{list.owner}</span>
+      {list.mine && <b className="mine">Мой</b>}
+    </>
+  );
   return list.telegram ? (
     <a
       className="owner"
@@ -74,11 +88,11 @@ export function Owner({
       rel="noreferrer"
       title={"@" + list.telegram}
     >
-      {list.owner}
+      {name}
       {arrow && <ArrowUpRight size={15} />}
     </a>
   ) : (
-    list.owner
+    <span className="owner">{name}</span>
   );
 }
 export function trackCount(n: number) {

@@ -33,7 +33,9 @@ export function Stack({ ids, track }: { ids: number[]; track: Track }) {
     .join(", ");
   const covers = ids
     .slice(0, 3)
-    .map((i) => <Art key={i} src={playlists[i].cover} />);
+    .map((i) => (
+      <Art key={i} src={playlists[i].avatar ?? playlists[i].cover} />
+    ));
   const extra = ids.length > 3 ? <span>+{ids.length - 3}</span> : null;
   return (
     <div className="stack">
@@ -66,7 +68,7 @@ export function Stack({ ids, track }: { ids: number[]; track: Track }) {
             {ids.map((i) => (
               <Dialog.Close asChild key={i}>
                 <Link href={url(i)} className="queue-item">
-                  <Art src={playlists[i].cover} />
+                  <Art src={playlists[i].avatar ?? playlists[i].cover} />
                   <span className="min-w-0 flex-1 truncate">
                     {playlists[i].title}
                     <small>{playlists[i].owner}</small>

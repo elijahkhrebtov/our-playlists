@@ -1,0 +1,265 @@
+import { createHash, randomBytes } from "node:crypto";
+import { gt, lte, and, eq, or, sql, inArray } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { z } from "zod";
+import {
+  sessions,
+  users,
+  owners,
+  members,
+  playlists,
+  entries,
+  likes,
+  listens,
+  comments,
+} from "./schema";
+
+type Database = PgDatabase<PgQueryResultHKT>;
+const profile = { name: users.name, avatar: users.avatar };
+const settings = {
+  publicLikes: users.publicLikes,
+  publicListens: users.publicListens,
+  publicComments: users.publicComments,
+};
+export async function signIn(db: Database, claims: Record<string, unknown>) {
+  const {
+    sub,
+    name,
+    picture,
+    preferred_username: username,
+  } = z
+    .object({
+      sub: z.string().min(1),
+      name: z.string().optional(),
+      picture: z.string().optional(),
+      preferred_username: z.string().optional(),
+    })
+    .parse(claims);
+  const values = {
+    name: name?.trim() || username || "Пользователь Telegram",
+    username: username || null,
+    avatar: picture?.startsWith("https://") ? picture : null,
+  };
+  const [account] = await db
+    .insert(users)
+    .values({ subject: sub, ...values })
+    .onConflictDoUpdate({ target: users.subject, set: values })
+    .returning({ id: users.id });
+  if (username) {
+    const match = await db
+      .select({ memberId: members.id })
+      .from(members)
+      .where(sql`lower(${members.telegram})=lower(${username})`)
+      .limit(2);
+    // Neither a renamed account nor a recycled handle may move an existing link.
+    if (match.length === 1)
+      await db
+        .insert(owners)
+        .values({ userId: account.id, memberId: match[0].memberId })
+        .onConflictDoNothing();
+  }
+
+  const token = randomBytes(32).toString("base64url");
+  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await db.delete(sessions).where(lte(sessions.expiresAt, sql`now()`));
+  await db
+    .insert(sessions)
+    .values({
+      tokenHash: digest(token),
+      userId: account.id,
+      expiresAt: expires,
+    });
+  return { token, expires };
+}
+function digest(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+export async function signOut(db: Database, token: string) {
+  await db.delete(sessions).where(eq(sessions.tokenHash, digest(token)));
+}
+export async function account(db: Database, token: string) {
+  const [me] = await db
+    .select({ ...profile, ...settings, id: users.id, playlistId: playlists.id })
+    .from(users)
+    .innerJoin(sessions, eq(sessions.userId, users.id))
+    .leftJoin(owners, eq(owners.userId, users.id))
+    .leftJoin(
+      playlists,
+      and(eq(playlists.memberId, owners.memberId), eq(playlists.position, 0)),
+    )
+    .where(
+      and(
+        eq(sessions.tokenHash, digest(token)),
+        gt(sessions.expiresAt, sql`now()`),
+      ),
+    );
+  return me;
+}
+type Account = Awaited<ReturnType<typeof account>>;
+export async function activity(db: Database, me?: Account) {
+  const mine = me ? eq(users.id, me.id) : sql`false`;
+  const author = { ...profile, mine: sql<boolean>`${mine}`.as("mine") };
+  const [profiles, hearts, marks, notes] = await Promise.all([
+    db
+      .select({
+        ...profile,
+        username: users.username,
+        playlistId: playlists.id,
+      })
+      .from(users)
+      .innerJoin(owners, eq(users.id, owners.userId))
+      .innerJoin(playlists, eq(playlists.memberId, owners.memberId)),
+    db
+      .select({ ...author, trackId: likes.trackId })
+      .from(likes)
+      .innerJoin(users, eq(users.id, likes.userId))
+      .where(or(mine, users.publicLikes)),
+    db
+      .select({
+        ...author,
+        trackId: listens.trackId,
+        viaPlaylist: listens.viaPlaylist,
+      })
+      .from(listens)
+      .innerJoin(users, eq(users.id, listens.userId))
+      .where(or(mine, users.publicListens)),
+    db
+      .select({
+        ...author,
+        id: comments.id,
+        body: comments.body,
+        hidden: comments.hidden,
+        trackId: comments.trackId,
+        playlistId: comments.playlistId,
+      })
+      .from(comments)
+      .innerJoin(users, eq(users.id, comments.userId))
+      .where(or(mine, and(users.publicComments, eq(comments.hidden, false))))
+      .orderBy(comments.createdAt),
+  ]);
+  return { me: me ?? null, profiles, hearts, marks, notes };
+}
+export type Activity = Awaited<ReturnType<typeof activity>>;
+const body = z.string().trim().min(1).max(2000);
+export const command = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("privacy"),
+    key: z.enum(["publicLikes", "publicListens", "publicComments"]),
+    value: z.boolean(),
+  }),
+  z.object({ type: z.literal("like"), trackId: z.uuid(), value: z.boolean() }),
+  z.object({
+    type: z.literal("listen"),
+    trackId: z.uuid(),
+    value: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("bulk"),
+    playlistId: z.uuid(),
+    value: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("comment"),
+    target: z.enum(["track", "playlist"]),
+    id: z.uuid(),
+    body,
+    hidden: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("edit"),
+    id: z.uuid(),
+    body,
+    hidden: z.boolean(),
+  }),
+  z.object({ type: z.literal("delete"), id: z.uuid() }),
+]);
+export type Command = z.infer<typeof command>;
+export async function change(db: Database, me: Account, c: Command) {
+  const userId = me.id;
+  if ((c.type === "listen" || c.type === "bulk") && !me.playlistId)
+    return false;
+  switch (c.type) {
+    case "privacy":
+      await db
+        .update(users)
+        .set({ [c.key]: c.value })
+        .where(eq(users.id, userId));
+      break;
+    case "like":
+      if (c.value)
+        await db
+          .insert(likes)
+          .values({ userId, trackId: c.trackId })
+          .onConflictDoNothing();
+      else
+        await db
+          .delete(likes)
+          .where(and(eq(likes.userId, userId), eq(likes.trackId, c.trackId)));
+      break;
+    case "listen":
+      if (c.value)
+        await db
+          .insert(listens)
+          .values({ userId, trackId: c.trackId })
+          .onConflictDoUpdate({
+            target: [listens.userId, listens.trackId],
+            set: { viaPlaylist: false },
+          });
+      else
+        await db
+          .delete(listens)
+          .where(
+            and(eq(listens.userId, userId), eq(listens.trackId, c.trackId)),
+          );
+      break;
+    case "bulk": {
+      const tracks = db
+        .select({ trackId: entries.trackId })
+        .from(entries)
+        .where(eq(entries.playlistId, c.playlistId));
+      if (c.value)
+        await db
+          .insert(listens)
+          .select(
+            db
+              .select({
+                userId: sql<string>`${userId}::uuid`.as("user_id"),
+                trackId: entries.trackId,
+                viaPlaylist: sql<boolean>`true`.as("via_playlist"),
+              })
+              .from(entries)
+              .where(eq(entries.playlistId, c.playlistId)),
+          )
+          .onConflictDoNothing();
+      else
+        await db
+          .delete(listens)
+          .where(
+            and(
+              eq(listens.userId, userId),
+              listens.viaPlaylist,
+              inArray(listens.trackId, tracks),
+            ),
+          );
+      break;
+    }
+    case "comment":
+      await db.insert(comments).values({
+        userId,
+        body: c.body,
+        hidden: c.hidden,
+        ...(c.target === "track" ? { trackId: c.id } : { playlistId: c.id }),
+      });
+      break;
+    case "edit":
+    case "delete": {
+      const own = and(eq(comments.id, c.id), eq(comments.userId, userId));
+      const query =
+        c.type === "delete"
+          ? db.delete(comments)
+          : db.update(comments).set({ body: c.body, hidden: c.hidden });
+      return (await query.where(own).returning()).length === 1;
+    }
+  }
+  return true;
+}

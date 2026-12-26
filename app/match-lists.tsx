@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ChevronDown, Play, Pause, ArrowRight } from "lucide-react";
+import { TrackActivity } from "./activity";
 import { useLibrary } from "./collection";
 import { Art, trackCount } from "./ui";
 import { Stack, noun, artistsLabel, percent } from "./shared";
@@ -91,6 +92,7 @@ export function Songs({
   groups?: Group[];
   empty?: string;
 }) {
+  const { trackIds } = useLibrary();
   const [limit, setLimit] = useState(40);
   if (!tracks.length) return <p className="no-results">{empty}</p>;
   return (
@@ -100,6 +102,7 @@ export function Songs({
           <div className="m-row" key={t.id}>
             <Song track={t} list={tracks} />
             {groups && <Stack ids={[...groups[i].by.keys()]} track={t} />}
+            <TrackActivity id={trackIds[t.id]} title={t.n} />
           </div>
         ))}
       </div>
@@ -242,7 +245,7 @@ function Uniqueness() {
           n = s[key];
         return (
           <Link className="m-rank" href={"/matches/" + p.slug} key={s.i}>
-            <Art src={p.cover} />
+            <Art src={p.avatar ?? p.cover} />
             <div className="min-w-0 flex-1">
               <b>{p.owner}</b>
               <small>
@@ -267,8 +270,8 @@ export function PairCovers({ a, b }: { a: number; b: number }) {
   const { playlists: p } = useLibrary();
   return (
     <span className="twin">
-      <Art src={p[a].cover} />
-      <Art src={p[b].cover} />
+      <Art src={p[a].avatar ?? p[a].cover} />
+      <Art src={p[b].avatar ?? p[b].cover} />
     </span>
   );
 }

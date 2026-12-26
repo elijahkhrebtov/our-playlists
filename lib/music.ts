@@ -58,6 +58,9 @@ export const query = (t: Song) => [t.a, t.n].join(" ").trim();
 export const metaQuery = (t: Song) =>
   [t.a.split(/[,;]/)[0], t.n].join(" ").trim();
 export type Playlist = {
+  id: string;
+  avatar?: string | null;
+  mine?: boolean;
   title: string;
   slug: string;
   cover: string | null;
@@ -66,6 +69,7 @@ export type Playlist = {
   telegram: string | null;
 };
 export type CollectionData = {
+  trackIds: Record<string,string>;
   playlists: Playlist[];
   people: Member[];
   metadata: Record<string, Meta>;
