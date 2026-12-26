@@ -48,7 +48,16 @@ export type Song = {
 };
 export type Track = Song & { id: string };
 export type Member = { name: string; tracks: Track[] };
-export type Meta = { al?: string; img?: string };
+export type Meta = {
+  al?: string;
+  img?: string;
+  duration?: number;
+  credits?: string[];
+};
 export const query = (t: Song) => [t.a, t.n].join(" ").trim();
 export const metaQuery = (t: Song) =>
   [t.a.split(/[,;]/)[0], t.n].join(" ").trim();
+export type CollectionData = {
+  people: Member[];
+  metadata: Record<string, Meta>;
+};

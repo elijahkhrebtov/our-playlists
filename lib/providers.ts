@@ -1,18 +1,7 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import "server-only";
 import { z } from "zod";
-import { Meta } from "./music";
-type Result = Meta & { c?: string; id?: string };
-const path = "data/cache.json";
-function cache(): Record<string, Result> {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
-export function metadata() {
-  return Object.fromEntries(
-    Object.entries(cache())
-      .filter(([k]) => k.startsWith("meta:"))
-      .map(([k, v]) => [k.slice(5), v]),
-  );
-}
+type Result = { c?: string; id?: string };
+const cache = new Map<string, { expires: number; value: Result }>();
 async function fetchText(url: string) {
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0" },
@@ -40,8 +29,8 @@ async function embed(path: string, key: string) {
 }
 export async function lookup(kind: string, q: string) {
   const k = kind + ":" + q.toLowerCase(),
-    hit = cache()[k];
-  if (hit) return { ...hit, cached: true };
+    hit = cache.get(k);
+  if (hit && hit.expires > Date.now()) return hit.value;
   let result: Result;
   if (kind === "color") {
     if (!/^[A-Za-z0-9]{22}$/.test(q)) throw Error("bad id");
@@ -56,18 +45,7 @@ export async function lookup(kind: string, q: string) {
     const id = html.match(/"videoRenderer":\{"videoId":"([\w-]{11})"/)?.[1];
     if (!id) throw Error("Не найдено на YouTube");
     result = { id };
-  } else {
-    const r = JSON.parse(
-      await fetchText(
-        "https://itunes.apple.com/search?entity=song&limit=1&term=" +
-          encodeURIComponent(q),
-      ),
-    ).results[0];
-    result = r
-      ? { al: r.collectionName || "", img: r.artworkUrl100 || "" }
-      : {};
-  }
-  writeFileSync(path + ".tmp", JSON.stringify({ ...cache(), [k]: result }));
-  renameSync(path + ".tmp", path);
+  } else throw Error("Unknown provider");
+  cache.set(k, { value: result, expires: Date.now() + 3600000 });
   return result;
 }

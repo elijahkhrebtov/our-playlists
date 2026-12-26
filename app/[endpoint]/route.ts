@@ -1,8 +1,13 @@
 import { open } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { load } from "../../lib/storage";
-import { query, metaQuery } from "../../lib/music";
-import { metadata, lookup } from "../../lib/providers";
+import "server-only";
+import { collection } from "../../db/collection";
+import { db } from "../../db";
+import { sources, tracks } from "../../db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { catalog } from "../../db/catalog";
+
+import { lookup } from "../../lib/providers";
 const json = Response.json;
 async function audio(req: Request, path: string) {
   const f = await open(path).catch(() => null);
@@ -46,30 +51,45 @@ export async function GET(
     id = p.get("id") || "";
   const path = /^[a-z0-9]+$/.test(id) ? "data/files/" + id : null;
   try {
-    if (endpoint === "state") return json(load());
-    if (endpoint === "allmeta") return json(metadata());
+    if (endpoint === "state" || endpoint === "collection") {
+      const data = await collection();
+      return json(endpoint === "state" ? data.people : data);
+    }
     if (endpoint === "file" && path) return await audio(req, path);
-    if (["color", "yt", "meta"].includes(endpoint)) {
+    if (endpoint === "catalog" || endpoint === "color") {
+      const ids = [...new Set(q.split(","))];
       if (
-        !load().some((m) =>
-          m.tracks.some(
-            (t) =>
-              (endpoint === "color"
-                ? t.sp
-                : endpoint === "yt"
-                  ? query(t)
-                  : metaQuery(t)) === q,
-          ),
-        )
+        ids.length > (endpoint === "color" ? 1 : 50) ||
+        ids.some((id) => !/^[A-Za-z0-9]{22}$/.test(id))
       )
+        return new Response(null, { status: 400 });
+      const known = await db
+        .select({ id: sources.externalId })
+        .from(sources)
+        .where(
+          and(
+            eq(sources.provider, "spotify"),
+            inArray(sources.externalId, ids),
+          ),
+        );
+      if (known.length !== ids.length)
         return new Response(null, { status: 403 });
-      return json(await lookup(endpoint, q));
+      if (endpoint === "color") return json(await lookup("color", q));
+      return json(await catalog(ids));
+    }
+    if (endpoint === "yt") {
+      const known = await db
+        .select({ id: tracks.id })
+        .from(tracks)
+        .where(
+          sql`trim(${tracks.artistCredit} || ' ' || ${tracks.title}) = ${q}`,
+        )
+        .limit(1);
+      if (!known.length) return new Response(null, { status: 403 });
+      return json(await lookup("yt", q));
     }
     return new Response(null, { status: 404 });
-  } catch (e) {
-    return json(
-      { error: e instanceof Error ? e.message : "Ошибка" },
-      { status: 400 },
-    );
+  } catch {
+    return json({ error: "Сервис временно недоступен" }, { status: 503 });
   }
 }

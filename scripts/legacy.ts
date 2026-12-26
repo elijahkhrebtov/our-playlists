@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
-import { Member } from "./music";
+import { Member } from "../lib/music";
 const path = "data/playlists.csv";
 export function load() {
   const members = new Map<string, Member>();

@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   QueryClient,
   QueryClientProvider,
   useQuery,
-  useQueryClient,
+  useQueries,
 } from "@tanstack/react-query";
-import { Member, Track, Meta, metaQuery } from "../lib/music";
+import { Member, Track, Meta, CollectionData } from "../lib/music";
 import { compare } from "../lib/compare";
 import { api } from "../lib/api";
 import { Player, useQueue } from "./player";
@@ -20,54 +20,51 @@ export default function App() {
   );
 }
 const first = (name: string) => name.split(/\s+[-–—]\s+/)[0];
-type Metadata = Record<string, Meta>;
-function useMetadata(people?: Member[]) {
-  const client = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ["meta"],
-    queryFn: () => api<Metadata>("/allmeta"),
-    staleTime: Infinity,
-  });
-  useEffect(() => {
-    if (!data) return;
-    const track = people
-      ?.flatMap((m) => m.tracks)
-      .find((t) => !data[metaQuery(t).toLowerCase()]);
-    if (!track) return;
-    const q = metaQuery(track);
-    let timer = setTimeout(fetchNext, 3500),
-      active = true;
-    function fetchNext() {
-      api<Meta>("/meta?q=" + encodeURIComponent(q))
-        .then((r) =>
-          client.setQueryData<Metadata>(["meta"], (old) => ({
-            ...old,
-            [q.toLowerCase()]: r,
-          })),
-        )
-        .catch(() => {
-          if (active) timer = setTimeout(fetchNext, 60000);
-        });
-    }
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [data, people, client]);
-  return (t: Track) => data?.[metaQuery(t).toLowerCase()];
+function useCatalog(tracks: Track[]) {
+  const ids = [...new Set(tracks.flatMap((t) => (t.sp ? [t.sp] : [])))];
+  const queries = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50).join(",");
+    queries.push({
+      queryKey: ["catalog", batch],
+      queryFn: () => api<Record<string, Meta>>("/catalog?q=" + batch),
+      staleTime: 1800000,
+      retry: false,
+    });
+  }
+  const results = useQueries({ queries });
+  const byId: Record<string, Meta> = {};
+  for (const r of results) Object.assign(byId, r.data);
+  return byId;
 }
 function Collection() {
   const state = useQuery({
     queryKey: ["people"],
-    queryFn: () => api<Member[]>("/state"),
+    queryFn: () => api<CollectionData>("/collection"),
   });
   const [name, select] = useState<string | null>(),
     [q, search] = useState(""),
     [by, sort] = useState("");
-  const meta = useMetadata(state.data),
-    queue = useQueue();
-  const matches = useMemo(() => compare(state.data || []), [state.data]);
-  const people = state.data;
+  const queue = useQueue();
+  const matches = useMemo(
+    () => compare(state.data?.people || []),
+    [state.data],
+  );
+  const people = state.data?.people;
+  const current =
+    name === undefined ? people?.[0] : people?.find((m) => m.name === name);
+  const catalog = useCatalog(
+    current?.tracks ?? matches.songs.map((s) => s.track),
+  );
+  const meta = (t: Track) => {
+    const spotify = t.sp ? catalog[t.sp] : undefined;
+    const local = state.data?.metadata[t.id];
+    return {
+      ...spotify,
+      al: spotify?.al ?? local?.al,
+      img: spotify?.img ?? local?.img,
+    };
+  };
   if (!people)
     return (
       <aside className="box-border overflow-auto p-4 min-[701px]:sticky min-[701px]:top-0 min-[701px]:h-screen">
@@ -75,8 +72,7 @@ function Collection() {
         {state.isError ? "Сервер недоступен" : "Загрузка…"}
       </aside>
     );
-  const current =
-    name === undefined ? people[0] : people.find((m) => m.name === name);
+
   const short = (n: string) =>
     people.filter((m) => first(m.name) === first(n)).length > 1 ? n : first(n);
   const pill = (n: string, extra = "") => (
@@ -97,7 +93,7 @@ function Collection() {
   );
   const list = current
     ? current.tracks.filter((t) =>
-        [t.n, t.a, meta(t)?.al]
+        [t.n, t.a, meta(t).credits?.join(" "), meta(t).al]
           .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase()),
@@ -115,14 +111,32 @@ function Collection() {
             key={t.id}
             className={queue.playing?.track.id === t.id ? "cur" : ""}
           >
-            {m?.img ? <img alt="" src={m.img} /> : <i />}
+            {m.img && t.sp && catalog[t.sp]?.img ? (
+              <a
+                className="flex"
+                href={"https://open.spotify.com/track/" + t.sp}
+                target="_blank"
+                rel="noreferrer"
+                title="Открыть в Spotify"
+              >
+                <img alt="" src={m.img} />
+              </a>
+            ) : m.img ? (
+              <img alt="" src={m.img} />
+            ) : (
+              <i />
+            )}
             <button title="Слушать" onClick={() => queue.start(t, list)}>
               ▶
             </button>
             <span>
               <div>{t.n}</div>
               <small>
-                {[t.a, m?.al, current && t.file ? "файл" : ""]
+                {[
+                  m.credits?.join(", ") || t.a,
+                  m.al,
+                  current && t.file ? "файл" : "",
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </small>
