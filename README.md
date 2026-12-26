@@ -22,3 +22,9 @@ Run `npm run spotify:check` to check one track through the same cache and cooldo
 ## Checks
 
 Run `npm run build`, `npm run typecheck`, then `npm test`. Playwright uses the migrated snapshot and mocks external music requests. Install Chromium with `npx playwright install chromium` or set CHROME to an existing executable.
+
+## Совпадения
+
+Visit `/matches` for collection statistics, `/matches/matrix` for the pairwise matrix, and `/matches/ilya` for an individual ranking. Compare two playlists at `/matches/ilya/sasha` or a group at `/matches/ilya?with=sasha,seva,polina&mode=all`. The group default includes matches between any two selected playlists.
+
+The comparison index uses imported titles and primary artist credits, independent of live metadata. It groups spelling variants and some editions using the normalization rules in lib/music.ts. This can merge distinct recordings. Similarity is the size of the intersection of primary artist sets divided by the size of their union. Directional percentages use the corresponding playlist's artist count. Discovery lists tracks exclusive to the second playlist by artists in the first.

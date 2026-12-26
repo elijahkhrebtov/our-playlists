@@ -1,5 +1,7 @@
+import "@fontsource-variable/noto-sans-kr";
 import "@fontsource-variable/golos-text";
 import "./globals.css";
+import "./matches.css";
 import { ThemeProvider } from "next-themes";
 export const metadata = { title: "Наша сотня" };
 export const viewport = {

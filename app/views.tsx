@@ -4,6 +4,8 @@ import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowUpDown,
+  ArrowRight,
+  ListFilter,
   Check,
   ChevronLeft,
   Clock,
@@ -21,6 +23,7 @@ import {
 import { useLibrary, PlaylistItem } from "./collection";
 import { Art, Owner, Popup, SpotifyMark, trackCount, Theme } from "./ui";
 import type { Track } from "../lib/music";
+import { Stack, artistsLabel } from "./shared";
 import { fmt } from "./player";
 const lower = (s: string) => s.toLowerCase().replaceAll("ё", "е");
 function Filter({
@@ -83,10 +86,10 @@ function Sort({ by, set }: { by: number; set: (i: number) => void }) {
     </Dialog.Root>
   );
 }
-function Share({ slug, title }: { slug: string; title: string }) {
+export function Share({ slug, title }: { slug?: string; title: string }) {
   const [copied, set] = useState(false);
   async function share() {
-    const url = location.origin + "/playlists/" + slug;
+    const url = slug ? location.origin + "/playlists/" + slug : location.href;
     try {
       if (navigator.share) return await navigator.share({ url, title });
       await navigator.clipboard.writeText(url);
@@ -108,7 +111,7 @@ function Share({ slug, title }: { slug: string; title: string }) {
     </button>
   );
 }
-function SourcePicker() {
+export function SourcePicker() {
   const { queue } = useLibrary();
   return (
     <div
@@ -133,10 +136,32 @@ function SourcePicker() {
   );
 }
 export function PlaylistView() {
-  const { playlists, people, index, queue, meta } = useLibrary();
+  const { playlists, people, index, queue, meta, matches } = useLibrary();
   const [q, setQ] = useState(""),
     [by, sort] = useState(0),
     [sticky, stick] = useState(false);
+  const [filter, changeFilter] = useState(0);
+  const filters = ["Все треки", "С совпадениями", "Только в этом плейлисте"];
+  useEffect(() => {
+    let frame = 0;
+    let highlighted: HTMLElement | null = null;
+    const focus = () => {
+      cancelAnimationFrame(frame);
+      highlighted?.removeAttribute("data-linked");
+      if (!location.hash.startsWith("#track-")) return;
+      frame = requestAnimationFrame(() => {
+        highlighted = document.getElementById(location.hash.slice(1));
+        highlighted?.setAttribute("data-linked", "true");
+        highlighted?.scrollIntoView({ block: "center" });
+      });
+    };
+    focus();
+    window.addEventListener("hashchange", focus);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", focus);
+    };
+  }, [index]);
   const hero = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -157,10 +182,13 @@ export function PlaylistView() {
       </div>
     );
   const tracks = people[index].tracks;
-  const list = tracks.filter((t) =>
-    lower(
-      [t.n, t.a, meta(t).al, meta(t).credits?.join(" ")].join(" "),
-    ).includes(lower(q.trim())),
+  const stats = matches.stats[index];
+  const list = tracks.filter(
+    (t) =>
+      (!filter || matches.others(t, index).length > 0 === (filter === 1)) &&
+      lower(
+        [t.n, t.a, meta(t).al, meta(t).credits?.join(" ")].join(" "),
+      ).includes(lower(q.trim())),
   );
   const val = (t: Track) =>
     by === 1 ? t.n : by === 2 ? t.a : meta(t).al || "яяя";
@@ -233,6 +261,10 @@ export function PlaylistView() {
               </span>
             )}
           </div>
+          <Link className="match-summary" href={"/matches/" + p.slug}>
+            Совпадения: {trackCount(stats.shared)} · {artistsLabel(stats.bands)}{" "}
+            <ArrowRight size={15} />
+          </Link>
           <div className="actions">
             <button className="primary" onClick={play} disabled={!list.length}>
               {here && !queue.paused ? (
@@ -279,8 +311,25 @@ export function PlaylistView() {
       </div>
       <div className="tools">
         <Filter value={q} set={setQ} />
+        <Popup
+          className={"sort match-filter" + (filter ? " accent" : "")}
+          label="Фильтр совпадений"
+          options={filters.map((text, i) => ({
+            text,
+            selected: i === filter,
+            action: () => changeFilter(i),
+          }))}
+        >
+          <ListFilter size={18} />
+          <span>{filters[filter]}</span>
+        </Popup>
         <Sort by={by} set={sort} />
       </div>
+      {filter !== 0 && (
+        <button className="mobile filter-tag" onClick={() => changeFilter(0)}>
+          {filters[filter]} <X size={16} />
+        </button>
+      )}
       <Rows list={list} />
     </div>
   );
@@ -292,7 +341,7 @@ function Rows({
   list: Track[];
   owners?: Map<string, number[]>;
 }) {
-  const { queue, meta, playlists } = useLibrary();
+  const { queue, meta, playlists, matches, index } = useLibrary();
   const [limit, show] = useState(60);
   const [added, notify] = useState<Track>();
   useEffect(() => {
@@ -304,7 +353,7 @@ function Rows({
   const timed = list.some((t) => meta(t).duration);
   if (!list.length) return <div className="empty">Ничего не найдено</div>;
   return (
-    <div className="tracks">
+    <div className={owners ? "tracks" : "tracks with-matches"}>
       {added && (
         <div className="toast" role="status">
           Трек в очереди
@@ -314,6 +363,7 @@ function Rows({
         <span>№</span>
         <span>Название</span>
         <span>{owners ? "Плейлисты" : "Альбом"}</span>
+        {!owners && <span>Есть у</span>}
         <span>{timed && <Clock size={16} />}</span>
         <span />
       </div>
@@ -326,7 +376,11 @@ function Rows({
           const play = () =>
             active ? queue.toggle.current?.() : queue.start(t, list);
           return (
-            <li key={t.id} className={"track " + (active ? "selected" : "")}>
+            <li
+              id={"track-" + t.id}
+              key={t.id}
+              className={"track " + (active ? "selected" : "")}
+            >
               <button
                 className="song"
                 onClick={play}
@@ -373,6 +427,11 @@ function Rows({
                     ))
                   : m.al}
               </div>
+              {!owners && (
+                <div className="match-slot">
+                  <Stack ids={matches.others(t, index)} track={t} />
+                </div>
+              )}
               <time className="desktop">
                 {m.duration ? fmt(m.duration / 1000) : ""}
               </time>

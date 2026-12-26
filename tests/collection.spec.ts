@@ -28,7 +28,7 @@ test("guests can browse and sort but cannot edit", async ({
     "href",
     "https://t.me/Nya1a",
   );
-  await expect(page.getByText("Совпадения")).toHaveCount(0);
+  await expect(page.locator("aside .match-link")).toBeVisible();
   await expect(page.getByText("Сохранить сборник в файл")).toHaveCount(0);
   await page.fill("#filter", "missing-track-123456789");
   await expect(page.locator(".track")).toHaveCount(0);
@@ -52,7 +52,7 @@ test("matches transliterated artists across song versions", () => {
     { name: "B", tracks: [{ id: "b", a: "Splean", n: "Romans - Live" }] },
   ]);
   expect(result.songs).toHaveLength(1);
-  expect(result.similar[0][0].p).toBe(100);
+  expect(result.matrix[0][1].score).toBe(100);
 });
 test("Spotify details update the visible list while preserving the imported titles", async ({
   page,

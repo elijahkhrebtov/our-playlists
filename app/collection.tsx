@@ -1,5 +1,12 @@
 "use client";
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+  useMemo,
+} from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -8,8 +15,9 @@ import {
 } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, Library, ChevronRight, AudioLines } from "lucide-react";
+import { Search, Library, ChevronRight, AudioLines, Blend } from "lucide-react";
 import type { Meta, Track, CollectionData, Playlist } from "../lib/music";
+import { compare } from "../lib/compare";
 import { api } from "../lib/api";
 import { useQueue, Player } from "./player";
 import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
@@ -19,6 +27,7 @@ type Library = CollectionData & {
   meta: (t: Track) => Meta;
   index: number;
   home: boolean;
+  matches: ReturnType<typeof compare>;
 };
 const Context = createContext<Library | null>(null);
 export function useLibrary() {
@@ -92,18 +101,21 @@ function Shell({ children }: { children: React.ReactNode }) {
     staleTime: 60000,
   });
   const home = path === "/",
-    search = path === "/search";
+    search = path === "/search",
+    matching = path.startsWith("/matches");
+  const matches = useMemo(() => compare(data?.people ?? []), [data?.people]);
   const [last, remember] = usePreference("lastPlaylist", "");
-  const slug = path.split("/")[2];
+  const slug = matching ? "" : path.split("/")[2];
   const index =
     data?.playlists.findIndex((p) => p.slug === (home ? last : slug)) ?? -1;
   const selected = index < 0 && home ? 0 : index;
   const tracks = data?.people[selected]?.tracks ?? [];
-  const playerList = search
-    ? (data?.people.find((_, i) => data.playlists[i].slug === last)?.tracks ??
-      data?.people[0]?.tracks ??
-      [])
-    : tracks;
+  const playerList =
+    search || matching
+      ? (data?.people.find((_, i) => data.playlists[i].slug === last)?.tracks ??
+        data?.people[0]?.tracks ??
+        [])
+      : tracks;
   const [wide, setWide] = useState(false);
   useEffect(() => {
     const mq = matchMedia("(min-width: 801px)");
@@ -171,7 +183,9 @@ function Shell({ children }: { children: React.ReactNode }) {
     return { ...s, al: s?.al ?? l?.al, img: s?.img ?? l?.img };
   };
   return (
-    <Context.Provider value={{ ...data, index: selected, queue, meta, home }}>
+    <Context.Provider
+      value={{ ...data, index: selected, queue, meta, home, matches }}
+    >
       <div
         className={
           "shell " + (home ? "home " : "") + (queue.playing ? "has-track" : "")
@@ -191,6 +205,13 @@ function Shell({ children }: { children: React.ReactNode }) {
           >
             <Search size={19} />
             Поиск<kbd>/</kbd>
+          </Link>
+          <Link
+            href="/matches"
+            className={"find desktop match-link" + (matching ? " active" : "")}
+          >
+            <Blend size={19} />
+            Совпадения
           </Link>
           <h2>
             Плейлисты <span>{data.playlists.length}</span>
@@ -216,13 +237,17 @@ function Shell({ children }: { children: React.ReactNode }) {
           meta={meta}
         />
         <nav className="bottom mobile" aria-label="Навигация">
-          <Link className={!search ? "accent" : ""} href="/">
+          <Link className={!search && !matching ? "accent" : ""} href="/">
             <Library />
             Плейлисты
           </Link>
           <Link href="/search" className={search ? "accent" : ""}>
             <Search />
             Поиск
+          </Link>
+          <Link href="/matches" className={matching ? "accent" : ""}>
+            <Blend />
+            Совпадения
           </Link>
         </nav>
       </div>

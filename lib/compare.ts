@@ -1,45 +1,110 @@
 import { Member, Track, band, songKey } from "./music";
-type Group = { track: Track; who: Set<string> };
-function shared(map: Map<string, Group>) {
-  return [...map.values()]
-    .filter((g) => g.who.size > 1)
-    .sort((a, b) => b.who.size - a.who.size);
-}
-export function compare(people: Member[]) {
-  const songs = new Map<string, Group>(),
-    artists = new Map<string, Group>();
-  const sets = people.map((m) => {
-    const seen = new Set<string>();
-    for (const track of m.tracks) {
-      const artist = band(track.a);
-      if (artist) seen.add(artist);
-      for (const [map, id] of [
-        [songs, songKey(track)],
-        [artists, artist],
-      ] as const) {
-        if (!id) continue;
-        const g = map.get(id) || { track, who: new Set<string>() };
-        g.who.add(m.name);
-        if (map === songs && track.file) g.track = track;
-        map.set(id, g);
-      }
+
+export type Group = { track: Track; by: Map<number, Track[]> };
+function groups(people: Member[], key: (t: Track) => string) {
+  const all = new Map<string, Group>();
+  const sets = people.map(({ tracks }, index) => {
+    const keys = new Set<string>();
+    for (const t of tracks) {
+      const k = key(t);
+      if (!k) continue;
+      keys.add(k);
+      const group = all.get(k) ?? { track: t, by: new Map<number, Track[]>() };
+      if (t.file) group.track = t;
+      const list = group.by.get(index) ?? [];
+      list.push(t);
+      group.by.set(index, list);
+      all.set(k, group);
     }
-    return seen;
+    return keys;
   });
-  const similar = sets.map((a) =>
-    sets
-      .map((b, j) => {
-        const union = new Set([...a, ...b]).size;
-        return {
-          name: people[j].name,
-          p:
-            a !== b && union
-              ? Math.round(((a.size + b.size - union) / union) * 100)
-              : 0,
-        };
-      })
-      .filter((x) => x.p)
-      .sort((a, b) => b.p - a.p),
+  const shared = [...all.values()]
+    .filter((g) => g.by.size > 1)
+    .sort((a, b) => b.by.size - a.by.size);
+  return { all, sets, shared };
+}
+export function within(groups: Group[], selected: number[], minimum = 2) {
+  return groups
+    .flatMap((g) => {
+      const by = new Map<number, Track[]>();
+      for (const i of selected) {
+        const tracks = g.by.get(i);
+        if (tracks) by.set(i, tracks);
+      }
+      if (by.size < minimum) return [];
+      return [{ track: by.values().next().value![0], by }];
+    })
+    .sort((a, b) => b.by.size - a.by.size);
+}
+export type Pair = {
+  a: number;
+  b: number;
+  songs: number;
+  artists: number;
+  score: number;
+};
+export type Metric = "songs" | "artists" | "score";
+export function compare(people: Member[]) {
+  const songs = groups(people, songKey),
+    artists = groups(people, (t) => band(t.a));
+  const stats = people.map((m, i) => {
+    const common = (set: Set<string>, map: Map<string, Group>) =>
+      [...set].filter((k) => map.get(k)!.by.size > 1).length;
+    const shared = common(songs.sets[i], songs.all);
+    const bands = common(artists.sets[i], artists.all);
+    const total = songs.sets[i].size,
+      artistTotal = artists.sets[i].size;
+    return {
+      i,
+      shared,
+      bands,
+      total,
+      artistTotal,
+      unique: total - shared,
+      uniqueSongs: total ? (100 * (total - shared)) / total : 0,
+      uniqueArtists: artistTotal
+        ? (100 * (artistTotal - bands)) / artistTotal
+        : 0,
+    };
+  });
+  const pairs: Pair[] = [];
+  const matrix = stats.map(({ i }) =>
+    stats.map(({ i: j }) => {
+      const count = (sets: Set<string>[]) =>
+        [...sets[i]].filter((k) => sets[j].has(k)).length;
+      const common = count(artists.sets),
+        union = stats[i].artistTotal + stats[j].artistTotal - common;
+      const pair = {
+        a: i,
+        b: j,
+        songs: count(songs.sets),
+        artists: common,
+        score: union ? (100 * common) / union : 0,
+      };
+      if (i > j) pairs.push(pair);
+      return pair;
+    }),
   );
-  return { songs: shared(songs), artists: shared(artists), similar };
+  pairs.sort((x, y) => y.score - x.score);
+  return {
+    songs: songs.shared,
+    artists: artists.shared,
+    songMap: songs.all,
+    stats,
+    pairs,
+    matrix,
+    others(t: Track, i: number) {
+      return [...songs.all.get(songKey(t))!.by.keys()].filter((j) => i !== j);
+    },
+    differences(i: number, j: number) {
+      const only = (a: number, b: number) =>
+        people[a].tracks.filter((t) => !songs.sets[b].has(songKey(t)));
+      const right = only(j, i);
+      return {
+        left: only(i, j),
+        right,
+        discover: right.filter((t) => artists.sets[i].has(band(t.a))),
+      };
+    },
+  };
 }
