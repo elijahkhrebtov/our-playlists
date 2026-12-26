@@ -2,7 +2,7 @@ import { eq, and } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "./index";
 import { members, playlists, entries, tracks, sources, albums } from "./schema";
-import type { Member, Meta } from "../lib/music";
+import type { Member, Meta, Playlist } from "../lib/music";
 
 export async function collection() {
   const sp = alias(sources, "spotify"),
@@ -11,6 +11,11 @@ export async function collection() {
   const rows = await db
     .select({
       member: members.id,
+      playlistId: playlists.id,
+      slug: playlists.slug,
+      cover: playlists.cover,
+      spotifyId: playlists.spotifyId,
+      titleOfList: playlists.name,
       name: members.name,
       telegram: members.telegram,
       id: entries.id,
@@ -38,9 +43,19 @@ export async function collection() {
       and(eq(file.trackId, tracks.id), eq(file.provider, "local")),
     )
     .orderBy(members.position, entries.position);
+  const lists: Playlist[] = [];
   const people = new Map<string, Member>();
   const metadata: Record<string, Meta> = {};
   for (const r of rows) {
+    if (!people.has(r.member))
+      lists.push({
+        slug: r.slug ?? r.playlistId,
+        cover: r.cover,
+        spotifyId: r.spotifyId,
+        title: r.titleOfList.trim(),
+        owner: r.name,
+        telegram: r.telegram,
+      });
     const m = people.get(r.member) ?? {
       name: r.name + (r.telegram ? " - @" + r.telegram : ""),
       tracks: [] as Member["tracks"],
@@ -59,5 +74,5 @@ export async function collection() {
     if (r.album || r.img)
       metadata[id] = { al: r.album ?? undefined, img: r.img ?? undefined };
   }
-  return { people: [...people.values()], metadata };
+  return { playlists: lists, people: [...people.values()], metadata };
 }

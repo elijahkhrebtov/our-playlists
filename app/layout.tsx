@@ -1,10 +1,24 @@
+import "@fontsource-variable/golos-text";
 import "./globals.css";
+import { ThemeProvider } from "next-themes";
 export const metadata = { title: "Наша сотня" };
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru">
-      <body className="min-[701px]:grid min-[701px]:grid-cols-[280px_1fr]">
-        {children}
+    <html lang="ru" suppressHydrationWarning>
+      <body>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

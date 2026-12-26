@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { load } from "../scripts/legacy";
 import { compare } from "../lib/compare";
 
-test("guests can browse and compare but cannot edit", async ({
+test("guests can browse and sort but cannot edit", async ({
   page,
   request,
   baseURL,
@@ -22,17 +22,29 @@ test("guests can browse and compare but cannot edit", async ({
   await page.goto("/");
   await expect(page.locator("li")).toHaveCount(people[0].tracks.length);
   await expect(page.locator("li").first()).toContainText("Dark Horse");
-  await expect(page.locator("li img").first()).toBeAttached();
-  await expect(page.locator("#tools")).toHaveCount(0);
-  await expect(page.locator("body")).toHaveCSS("display", "grid");
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.locator("body")).toHaveCSS("display", "block");
-  await page.fill("#q", "missing-track-123456789");
-  await expect(page.locator("li")).toHaveCount(0);
-  await page.getByText("Совпадения").click();
-  await expect(page.locator("summary")).toHaveCount(3);
-  await page.locator("summary").first().click();
-  await expect(page.locator("li")).toHaveCount(compare(people).songs.length);
+  await expect(page.locator("aside .playlist-link")).toHaveCount(13);
+  await expect(page.locator(".hero h1")).toHaveText("Max100");
+  await expect(page.locator(".hero .owner")).toHaveAttribute(
+    "href",
+    "https://t.me/Nya1a",
+  );
+  await expect(page.getByText("Совпадения")).toHaveCount(0);
+  await expect(page.getByText("Сохранить сборник в файл")).toHaveCount(0);
+  await page.fill("#filter", "missing-track-123456789");
+  await expect(page.locator(".track")).toHaveCount(0);
+  await page.fill("#filter", "");
+  await page.getByTitle("Сортировка").click();
+  await page.getByRole("button", { name: "По названию" }).click();
+  await expect(page.locator(".songinfo>span").first()).toHaveText(
+    people[0].tracks
+      .map((t) => t.n)
+      .sort((a, b) => a.localeCompare(b, "ru"))[0],
+  );
+  await page.locator("aside .playlist-link").nth(2).click();
+  await expect(page).toHaveURL(/playlists\/vitya$/);
+  await expect(page.locator("h1")).toHaveText("Ulti100");
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("Ulti100");
 });
 test("matches transliterated artists across song versions", () => {
   const result = compare([
@@ -71,9 +83,78 @@ test("Spotify details update the visible list while preserving the imported titl
   await page.goto("/");
   const row = page.locator("li").first();
   await expect(row).toContainText(t.n);
-  await expect(row).toContainText("Alpha, Beta · Verified album");
-  await expect(row.locator("a")).toHaveAttribute(
+  await expect(row).toContainText("Alpha, Beta");
+  await expect(row).toContainText("Verified album");
+  await row.locator(".icon").click();
+  await expect(page.locator(".popup a").first()).toHaveAttribute(
     "href",
     "https://open.spotify.com/track/" + t.sp,
   );
+});
+test("mobile themes, navigation, search and uninterrupted playback", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.route("**/*", (r) =>
+    r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
+  );
+  await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
+  await page.route("**/embed/iframe-api/v1", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `
+window.onSpotifyIframeApiReady({createController(node,opts,cb){
+ const frame=document.createElement('iframe')
+ frame.title='Spotify'
+ frame.height=opts.height
+ node.replaceWith(frame)
+ let paused=true
+ const handlers={}
+ function update(){handlers.playback_update({data:{position:1000,duration:199000,isPaused:paused}})}
+ cb({addListener(name,fn){handlers[name]=fn},play(){paused=false;update()},pause(){paused=true;update()},togglePlay(){paused=!paused;update()},seek(){}})
+ handlers.ready()
+}})`,
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveClass("dark");
+  await page.locator("aside .theme").click();
+  await page.getByRole("menuitem", { name: "Светлая" }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass("light");
+  await page.locator("aside .playlist-link").first().click();
+  await expect(page.locator(".hero .cover")).toBeVisible();
+  const picker = page.locator(".source-picker");
+  await picker.getByText("YouTube").click();
+  await page.reload();
+  await expect(picker.getByText("YouTube")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await picker.getByText("Spotify").click();
+  await page.locator(".primary").click();
+  await expect(page.locator("footer iframe")).toBeVisible();
+  await expect(page.locator(".progress")).toContainText("3:19");
+  await page.getByTitle("Открыть плеер").click();
+  await page.getByTitle("Очередь", { exact: true }).click();
+  await page.locator(".queue-item").nth(1).click();
+  await expect(page.locator(".now")).toContainText("Crow Song");
+  await page.getByTitle("Свернуть", { exact: true }).click();
+  await page.locator(".bottom").getByText("Поиск").click();
+  await page.fill("#global", "Nickelback");
+  await expect(page.locator(".search-page .track").first()).toBeVisible();
+  await expect(page.locator(".now")).toContainText("Crow Song");
+  await expect(page.locator("footer iframe")).toBeVisible();
+  await page.getByTitle("Открыть плеер").click();
+  await page.getByTitle("Приостановить").click();
+  await expect(page.getByTitle("Воспроизвести")).toBeVisible();
+  await page.getByTitle("Свернуть", { exact: true }).click();
+  await page.locator(".bottom").getByText("Плейлисты").click();
+  await page.locator("aside .playlist-link").last().click();
+  await expect(page.locator(".hero .owner")).toHaveText("Илья");
+  await expect(
+    page.locator('.hero a[title="Открыть в Spotify"]'),
+  ).toHaveAttribute("href", /5gf2Y5sqm6vwypLkxCbbxB/);
 });

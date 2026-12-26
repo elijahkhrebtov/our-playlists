@@ -29,6 +29,8 @@ export const playlists = pgTable(
       .references(() => members.id),
     name: text().notNull(),
     spotifyId: text().unique(),
+    slug: text().unique(),
+    cover: text(),
     position: integer().notNull(),
     createdAt: created(),
   },

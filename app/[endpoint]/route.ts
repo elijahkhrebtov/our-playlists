@@ -7,7 +7,7 @@ import { sources, tracks } from "../../db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { catalog } from "../../db/catalog";
 
-import { lookup } from "../../lib/providers";
+import { youtubeVideo } from "../../lib/providers";
 const json = Response.json;
 async function audio(req: Request, path: string) {
   const f = await open(path).catch(() => null);
@@ -56,12 +56,9 @@ export async function GET(
       return json(endpoint === "state" ? data.people : data);
     }
     if (endpoint === "file" && path) return await audio(req, path);
-    if (endpoint === "catalog" || endpoint === "color") {
+    if (endpoint === "catalog") {
       const ids = [...new Set(q.split(","))];
-      if (
-        ids.length > (endpoint === "color" ? 1 : 50) ||
-        ids.some((id) => !/^[A-Za-z0-9]{22}$/.test(id))
-      )
+      if (ids.length > 50 || ids.some((id) => !/^[A-Za-z0-9]{22}$/.test(id)))
         return new Response(null, { status: 400 });
       const known = await db
         .select({ id: sources.externalId })
@@ -74,7 +71,7 @@ export async function GET(
         );
       if (known.length !== ids.length)
         return new Response(null, { status: 403 });
-      if (endpoint === "color") return json(await lookup("color", q));
+
       return json(await catalog(ids));
     }
     if (endpoint === "yt") {
@@ -86,7 +83,7 @@ export async function GET(
         )
         .limit(1);
       if (!known.length) return new Response(null, { status: 403 });
-      return json(await lookup("yt", q));
+      return json(await youtubeVideo(q));
     }
     return new Response(null, { status: 404 });
   } catch {

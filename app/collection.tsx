@@ -1,25 +1,37 @@
 "use client";
-import { useState, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import {
   QueryClient,
   QueryClientProvider,
   useQuery,
   useQueries,
 } from "@tanstack/react-query";
-import { Member, Track, Meta, CollectionData } from "../lib/music";
-import { compare } from "../lib/compare";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { Search, Library, ChevronRight, AudioLines } from "lucide-react";
+import type { Meta, Track, CollectionData, Playlist } from "../lib/music";
 import { api } from "../lib/api";
-import { Player, useQueue } from "./player";
+import { useQueue, Player } from "./player";
+import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
 
-export default function App() {
+type Library = CollectionData & {
+  queue: ReturnType<typeof useQueue>;
+  meta: (t: Track) => Meta;
+  index: number;
+  home: boolean;
+};
+const Context = createContext<Library | null>(null);
+export function useLibrary() {
+  return useContext(Context)!;
+}
+export default function App({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
-      <Collection />
+      <Shell>{children}</Shell>
     </QueryClientProvider>
   );
 }
-const first = (name: string) => name.split(/\s+[-–—]\s+/)[0];
 function useCatalog(tracks: Track[]) {
   const ids = [...new Set(tracks.flatMap((t) => (t.sp ? [t.sp] : [])))];
   const queries = [];
@@ -37,228 +49,183 @@ function useCatalog(tracks: Track[]) {
   for (const r of results) Object.assign(byId, r.data);
   return byId;
 }
-function Collection() {
-  const state = useQuery({
-    queryKey: ["people"],
-    queryFn: () => api<CollectionData>("/collection"),
-  });
-  const [name, select] = useState<string | null>(),
-    [q, search] = useState(""),
-    [by, sort] = useState("");
-  const queue = useQueue();
-  const matches = useMemo(
-    () => compare(state.data?.people || []),
-    [state.data],
-  );
-  const people = state.data?.people;
-  const current =
-    name === undefined ? people?.[0] : people?.find((m) => m.name === name);
-  const catalog = useCatalog(
-    current?.tracks ?? matches.songs.map((s) => s.track),
-  );
-  const meta = (t: Track) => {
-    const spotify = t.sp ? catalog[t.sp] : undefined;
-    const local = state.data?.metadata[t.id];
-    return {
-      ...spotify,
-      al: spotify?.al ?? local?.al,
-      img: spotify?.img ?? local?.img,
-    };
-  };
-  if (!people)
-    return (
-      <aside className="box-border overflow-auto p-4 min-[701px]:sticky min-[701px]:top-0 min-[701px]:h-screen">
-        <h1>Наша сотня</h1>
-        {state.isError ? "Сервер недоступен" : "Загрузка…"}
-      </aside>
-    );
-
-  const short = (n: string) =>
-    people.filter((m) => first(m.name) === first(n)).length > 1 ? n : first(n);
-  const pill = (n: string, extra = "") => (
-    <span
-      key={n}
-      title={n}
-      className="pill"
-      style={{
-        background:
-          "hsl(" +
-          Math.round((people.findIndex((m) => m.name === n) * 137.5) % 360) +
-          " 28% 34%)",
-      }}
-    >
-      {short(n)}
-      {extra}
-    </span>
-  );
-  const list = current
-    ? current.tracks.filter((t) =>
-        [t.n, t.a, meta(t).credits?.join(" "), meta(t).al]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase()),
-      )
-    : matches.songs.map((s) => s.track);
-  const val = (t: Track) =>
-    by === "al" ? meta(t)?.al || "яяя" : by === "a" ? t.a : t.n;
-  if (by && current) list.sort((a, b) => val(a).localeCompare(val(b), "ru"));
-  const rows = (
-    <ol>
-      {list.map((t, i) => {
-        const m = meta(t);
-        return (
-          <li
-            key={t.id}
-            className={queue.playing?.track.id === t.id ? "cur" : ""}
-          >
-            {m.img && t.sp && catalog[t.sp]?.img ? (
-              <a
-                className="flex"
-                href={"https://open.spotify.com/track/" + t.sp}
-                target="_blank"
-                rel="noreferrer"
-                title="Открыть в Spotify"
-              >
-                <img alt="" src={m.img} />
-              </a>
-            ) : m.img ? (
-              <img alt="" src={m.img} />
-            ) : (
-              <i />
-            )}
-            <button title="Слушать" onClick={() => queue.start(t, list)}>
-              ▶
-            </button>
-            <span>
-              <div>{t.n}</div>
-              <small>
-                {[
-                  m.credits?.join(", ") || t.a,
-                  m.al,
-                  current && t.file ? "файл" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </span>
-            {!current && (
-              <div className="pills">
-                {[...matches.songs[i].who].map((n) => pill(n))}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
+export function PlaylistItem({
+  list,
+  count,
+  active = false,
+}: {
+  list: Playlist;
+  count: number;
+  active?: boolean;
+}) {
   return (
-    <>
-      <aside className="box-border overflow-auto p-4 min-[701px]:sticky min-[701px]:top-0 min-[701px]:h-screen">
-        <h1>Наша сотня</h1>
-        <div className="my-2 flex flex-col gap-2" id="tabs">
-          {people.map((m) => (
-            <button
-              key={m.name}
-              title={m.name}
-              className={m === current ? "on" : ""}
-              onClick={() => select(m.name)}
-            >
-              <b>{short(m.name)}</b>
-              <span>{m.tracks.length}</span>
-            </button>
-          ))}
-          <button className={current ? "" : "on"} onClick={() => select(null)}>
-            Совпадения
-          </button>
-        </div>
-        <div className="row">
-          <button id="save" onClick={() => download(people)}>
-            Сохранить сборник в файл
-          </button>
-        </div>
-      </aside>
-      <main className="min-w-0 px-4 pb-10">
-        <Player
-          queue={queue}
-          first={() => list.length && queue.start(list[0], list)}
-          cover={queue.playing && meta(queue.playing.track)?.img}
+    <div className={"playlist-item" + (active ? " active" : "")}>
+      <Art src={list.cover} />
+      <div className="min-w-0 flex-1">
+        <Link
+          className="playlist-link truncate"
+          aria-current={active ? "page" : undefined}
+          href={"/playlists/" + list.slug}
         >
-          <div className="row">
-            <input
-              id="q"
-              placeholder="Поиск в списке"
-              value={q}
-              onChange={(e) => search(e.target.value)}
-            />
-            <select id="sort" value={by} onChange={(e) => sort(e.target.value)}>
-              <option value="">По порядку добавления</option>
-              <option value="n">По названию</option>
-              <option value="a">По исполнителю</option>
-              <option value="al">По альбому</option>
-            </select>
-          </div>
-        </Player>
-        <div id="view">
-          {current ? (
-            <>
-              <p>{current.tracks.length} песен</p>
-              {rows}
-            </>
-          ) : (
-            <>
-              <details>
-                <summary>Общие песни · {list.length}</summary>
-                {list.length ? (
-                  rows
-                ) : (
-                  <p>Пока нет. Добавьте песни хотя бы двум участникам.</p>
-                )}
-              </details>
-              <details>
-                <summary>Общие исполнители · {matches.artists.length}</summary>
-                {matches.artists.map(({ track, who }) => (
-                  <div className="line" key={track.a}>
-                    <div className="who" title={track.a}>
-                      {track.a}
-                    </div>
-                    <div className="pills">{[...who].map((n) => pill(n))}</div>
-                  </div>
-                ))}
-              </details>
-              <details>
-                <summary>Кто на кого похож · {people.length}</summary>
-                <p>
-                  Доля общих исполнителей у двух человек, самые близкие идут
-                  первыми.
-                </p>
-                {people.map((m, i) => (
-                  <div key={m.name} className="line">
-                    <div className="who">{pill(m.name)}</div>
-                    <div className="pills">
-                      {matches.similar[i].map((x) =>
-                        pill(x.name, " " + x.p + "%"),
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </details>
-            </>
-          )}
+          {list.title}
+        </Link>
+        <div className="sub">
+          <Owner list={list} />
+          <span> · {trackCount(count)}</span>
         </div>
-      </main>
-    </>
+      </div>
+      {active ? (
+        <AudioLines className="accent" size={18} />
+      ) : (
+        <ChevronRight className="mobile" size={17} />
+      )}
+    </div>
   );
 }
-
-function download(people: Member[]) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob(
-      [JSON.stringify(people, (k, v) => (k === "file" ? undefined : v))],
-      { type: "application/json" },
-    ),
+function Shell({ children }: { children: React.ReactNode }) {
+  const path = usePathname(),
+    router = useRouter(),
+    queue = useQueue();
+  const { data, isError, refetch } = useQuery({
+    queryKey: ["library"],
+    queryFn: () => api<CollectionData>("/collection"),
+    staleTime: 60000,
+  });
+  const home = path === "/",
+    search = path === "/search";
+  const [last, remember] = usePreference("lastPlaylist", "");
+  const slug = path.split("/")[2];
+  const index =
+    data?.playlists.findIndex((p) => p.slug === (home ? last : slug)) ?? -1;
+  const selected = index < 0 && home ? 0 : index;
+  const tracks = data?.people[selected]?.tracks ?? [];
+  const playerList = search
+    ? (data?.people.find((_, i) => data.playlists[i].slug === last)?.tracks ??
+      data?.people[0]?.tracks ??
+      [])
+    : tracks;
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = matchMedia("(min-width: 801px)");
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const catalog = useCatalog(home && !wide ? [] : tracks);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!data) return;
+    if (!home && index >= 0) remember(slug);
+    const key = "scroll:" + (data.playlists[selected]?.slug ?? path);
+    const area = main.current;
+    if (!area) return;
+    try {
+      area.scrollTop = Number(sessionStorage.getItem(key)) || 0;
+    } catch {
+      return;
+    }
+    const save = () => {
+      if (area.clientHeight)
+        sessionStorage.setItem(key, String(area.scrollTop));
+    };
+    area.addEventListener("scroll", save);
+    return () => area.removeEventListener("scroll", save);
+  }, [path, !!data, selected]);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.key === "/" &&
+        !document.querySelector(".expanded,[role=dialog],[role=menu]") &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        e.preventDefault();
+        if (search)
+          document.querySelector<HTMLInputElement>("#global")?.focus();
+        else router.push("/search");
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [search, router]);
+  if (!data)
+    return isError ? (
+      <div className="empty">
+        Не удалось загрузить плейлисты{" "}
+        <button className="primary" onClick={() => refetch()}>
+          Повторить
+        </button>
+      </div>
+    ) : (
+      <div className="skeleton" aria-label="Загрузка">
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} />
+        ))}
+      </div>
+    );
+  const meta = (t: Track) => {
+    const s = t.sp ? catalog[t.sp] : undefined,
+      l = data.metadata[t.id];
+    return { ...s, al: s?.al ?? l?.al, img: s?.img ?? l?.img };
+  };
+  return (
+    <Context.Provider value={{ ...data, index: selected, queue, meta, home }}>
+      <div
+        className={
+          "shell " + (home ? "home " : "") + (queue.playing ? "has-track" : "")
+        }
+      >
+        <aside>
+          <div className="brand">
+            <Link href="/">
+              <img alt="" src="/icon.svg" width="36" height="36" />
+              Наша сотня
+            </Link>
+            <Theme />
+          </div>
+          <Link
+            className={"find desktop" + (search ? " active" : "")}
+            href="/search"
+          >
+            <Search size={19} />
+            Поиск<kbd>/</kbd>
+          </Link>
+          <h2>
+            Плейлисты <span>{data.playlists.length}</span>
+          </h2>
+          <nav aria-label="Плейлисты">
+            {data.playlists.map((p, i) => (
+              <PlaylistItem
+                list={p}
+                count={data.people[i].tracks.length}
+                key={p.slug}
+                active={selected === i && (!home || wide)}
+              />
+            ))}
+          </nav>
+        </aside>
+        <main ref={main} key={path}>
+          {children}
+        </main>
+        <Player
+          queue={queue}
+          first={playerList[0]}
+          list={playerList}
+          meta={meta}
+        />
+        <nav className="bottom mobile" aria-label="Навигация">
+          <Link className={!search ? "accent" : ""} href="/">
+            <Library />
+            Плейлисты
+          </Link>
+          <Link href="/search" className={search ? "accent" : ""}>
+            <Search />
+            Поиск
+          </Link>
+        </nav>
+      </div>
+    </Context.Provider>
   );
-  a.download = "nasha-sotnya.json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
