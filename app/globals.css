@@ -195,6 +195,9 @@ aside {
   color: var(--accent);
   font-size: 14px;
 }
+form > button.telegram {
+  width: calc(100% - 36px);
+}
 button.telegram:hover {
   border-color: currentColor;
 }

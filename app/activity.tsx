@@ -247,19 +247,29 @@ export function TelegramLogin() {
   if (!data?.enabled) return null;
   if (!me)
     return (
-      <button
-        className="find telegram"
-        onClick={() =>
-          window.open(
-            "/auth/telegram",
+      <form
+        action="/auth/telegram"
+        method="get"
+        onSubmit={(event) => {
+          // Native navigation also works in mobile webviews that ignore window.open.
+          if (matchMedia("(max-width: 800px), (pointer: coarse)").matches)
+            return;
+          const popup = window.open(
+            "about:blank",
             "_blank",
-            "popup,noopener,width=480,height=680",
-          )
-        }
+            "popup,width=480,height=680",
+          );
+          if (!popup) return;
+          popup.opener = null;
+          popup.location.replace("/auth/telegram?popup=1");
+          event.preventDefault();
+        }}
       >
-        <Send size={18} />
-        Войти через Telegram
-      </button>
+        <button type="submit" className="find telegram">
+          <Send size={18} />
+          Войти через Telegram
+        </button>
+      </form>
     );
   return (
     <Dialog.Root key={me.id}>

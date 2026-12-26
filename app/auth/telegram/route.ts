@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { callback, clientId, cookie, issuer, secret } from "./telegram";
 
-export function GET() {
+export function GET(request: Request) {
   if (!clientId || !secret || !callback)
     return new Response("Вход через Telegram не настроен", { status: 503 });
 
@@ -20,7 +20,9 @@ export function GET() {
   }).toString();
   const response = NextResponse.redirect(url);
   response.headers.set("Cache-Control", "no-store");
-  response.cookies.set("tg_login", state + "." + verifier, {
+  const mode =
+    new URL(request.url).searchParams.get("popup") === "1" ? "popup" : "tab";
+  response.cookies.set("tg_login", [state, verifier, mode].join("."), {
     ...cookie,
     maxAge: 600,
   });

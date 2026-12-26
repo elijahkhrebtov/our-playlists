@@ -13,13 +13,13 @@ import {
 function finish(success: boolean) {
   const message = success
     ? "Вы вошли через Telegram. Это окно можно закрыть."
-    : "Не удалось войти через Telegram. Закройте окно и попробуйте ещё раз.";
+    : "Не удалось войти через Telegram. Попробуйте ещё раз.";
   const response = new NextResponse(
     `<!doctype html><html lang="ru"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><title>Наша сотня</title>
-    <p>${message}</p>
-    ${success ? '<script>new BroadcastChannel("telegram").postMessage("login"); window.close()</script>' : ""}</html>`,
+    <p>${message}</p><a href="/">Вернуться к плейлистам</a>
+    ${success ? '<script>if ("BroadcastChannel" in window) new BroadcastChannel("telegram").postMessage("login"); window.close()</script>' : ""}</html>`,
     {
       status: success ? 200 : 400,
       headers: {
@@ -36,7 +36,7 @@ function finish(success: boolean) {
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const code = params.get("code");
-  const [state, verifier] =
+  const [state, verifier, mode] =
     request.cookies.get("tg_login")?.value.split(".") ?? [];
   if (
     !code ||
@@ -71,7 +71,15 @@ export async function GET(request: NextRequest) {
     const { id_token } = await result.json();
     const profile = await verifyTelegram(id_token);
     const { token, expires } = await signIn(db, profile);
-    const response = finish(true);
+    const response =
+      mode === "popup"
+        ? finish(true)
+        : NextResponse.redirect(new URL("/", callback), 303);
+    if (mode !== "popup") {
+      response.headers.set("Cache-Control", "no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+      response.cookies.set("tg_login", "", { ...cookie, maxAge: 0 });
+    }
     response.cookies.set("tg_session", token, {
       ...cookie,
       expires,
