@@ -207,6 +207,17 @@ test("profile switches, listening and plain text comments on mobile", async ({
     await expect(
       page.getByText("Снять общую отметку", { exact: false }),
     ).toBeVisible();
+    const done = page
+      .locator("aside .playlist-item")
+      .first()
+      .getByText("Готово");
+    await page.locator(".bottom").getByText("Плейлисты").click();
+    await expect(done).toBeVisible();
+    await page.setViewportSize({ width: 1080, height: 760 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(done).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.locator("aside .playlist-link").first().click();
     await page.locator(".activity-icon").first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Прослушано", { exact: true }).click();
@@ -225,6 +236,7 @@ test("profile switches, listening and plain text comments on mobile", async ({
     await page.keyboard.press("Escape");
     await page.getByText("Снять общую отметку", { exact: false }).click();
     await expect(page.locator(".playlist-actions")).toContainText("1/");
+    await expect(done).toHaveCount(0);
     await page.locator(".playlist-actions").getByText("Комментарии").click();
     await dialog.getByRole("textbox").fill("О плейлисте");
     await dialog.getByText("Добавить").click();

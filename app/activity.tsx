@@ -554,21 +554,29 @@ export function TrackActivity({ id, title }: { id: string; title: string }) {
     </Dialog.Root>
   );
 }
-export function PlaylistActivity({ p, ids }: { p: Playlist; ids: string[] }) {
-  const { me, data, marks, notes, action } = useActivity();
-  if (!data) return null;
+export function usePlaylistProgress(ids: string[]) {
+  const { marks } = useActivity();
   const mine = ids
     .map((id) => marks[id]?.find((x) => x.mine))
     .filter((x) => !!x);
-  const full = mine.length === ids.length;
-  const undo = full && mine.some((x) => x.viaPlaylist);
+  const full = ids.length > 0 && mine.length === ids.length;
+  return {
+    full,
+    count: mine.length,
+    undo: full && mine.some((x) => x.viaPlaylist),
+  };
+}
+export function PlaylistActivity({ p, ids }: { p: Playlist; ids: string[] }) {
+  const { me, data, notes, action } = useActivity();
+  const { full, undo, count: listened } = usePlaylistProgress(ids);
+  if (!data) return null;
   const count = notes[p.id]?.length ?? 0;
   return (
     <div className="social-tools playlist-actions">
       {me?.playlistId && (
         <button
           className="social-btn"
-          disabled={action.isPending || (full && !undo)}
+          disabled={action.isPending || !ids.length || (full && !undo)}
           onClick={() =>
             action.mutate({ type: "bulk", playlistId: p.id, value: !full })
           }
@@ -579,7 +587,7 @@ export function PlaylistActivity({ p, ids }: { p: Playlist; ids: string[] }) {
             : full
               ? "Всё прослушано"
               : "Отметить весь плейлист"}{" "}
-          · {mine.length}/{ids.length}
+          · {listened}/{ids.length}
         </button>
       )}
       <Dialog.Root key={me?.id}>

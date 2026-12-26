@@ -261,8 +261,22 @@ aside nav {
   align-items: center;
   color: var(--muted);
 }
+.playlist-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #147347;
+}
+.dark .playlist-done {
+  color: #74d6a3;
+}
 .playlist-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 570;
   letter-spacing: -0.022em;

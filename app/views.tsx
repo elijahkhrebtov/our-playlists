@@ -540,11 +540,7 @@ export function SearchView() {
           <h2>Плейлисты</h2>
           <div className="results">
             {results.map((p) => (
-              <PlaylistItem
-                key={p.slug}
-                list={p}
-                count={people[p.i].tracks.length}
-              />
+              <PlaylistItem key={p.slug} list={p} tracks={people[p.i].tracks} />
             ))}
           </div>
         </>

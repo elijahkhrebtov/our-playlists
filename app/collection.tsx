@@ -15,12 +15,25 @@ import {
 } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, Library, ChevronRight, AudioLines, Blend } from "lucide-react";
+import {
+  Search,
+  Library,
+  ChevronRight,
+  AudioLines,
+  Blend,
+  CircleCheck,
+} from "lucide-react";
 import type { Meta, Track, CollectionData, Playlist } from "../lib/music";
 import { compare } from "../lib/compare";
 import { api } from "../lib/api";
 import { useQueue, Player } from "./player";
-import { TelegramLogin, Help, ActivityProvider, useProfiles } from "./activity";
+import {
+  TelegramLogin,
+  Help,
+  ActivityProvider,
+  useProfiles,
+  usePlaylistProgress,
+} from "./activity";
 import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
 
 type Library = CollectionData & {
@@ -63,27 +76,35 @@ function useCatalog(tracks: Track[]) {
 }
 export function PlaylistItem({
   list,
-  count,
+  tracks,
   active = false,
 }: {
   list: Playlist;
-  count: number;
+  tracks: Track[];
   active?: boolean;
 }) {
+  const { trackIds } = useLibrary();
+  const { full } = usePlaylistProgress(tracks.map((t) => trackIds[t.id]));
   return (
     <div className={"playlist-item" + (active ? " active" : "")}>
       <Art src={list.cover} />
       <div className="min-w-0 flex-1">
         <Link
-          className="playlist-link truncate"
+          className="playlist-link"
           aria-current={active ? "page" : undefined}
           href={"/playlists/" + list.slug}
         >
-          {list.title}
+          <span className="truncate">{list.title}</span>
+          {full && (
+            <span className="playlist-done" title="Все треки прослушаны">
+              <CircleCheck size={15} aria-hidden="true" />
+              Готово
+            </span>
+          )}
         </Link>
         <div className="sub">
           <Owner list={list} />
-          <span> · {trackCount(count)}</span>
+          <span> · {trackCount(tracks.length)}</span>
         </div>
       </div>
       {active ? (
@@ -232,7 +253,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             {data.playlists.map((p, i) => (
               <PlaylistItem
                 list={p}
-                count={data.people[i].tracks.length}
+                tracks={data.people[i].tracks}
                 key={p.slug}
                 active={selected === i && (!home || wide)}
               />
