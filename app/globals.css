@@ -741,8 +741,42 @@ input[type="range"] {
 .player-tools {
   justify-content: flex-end;
 }
-.player-tools input {
-  max-width: 104px;
+.volume {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.player-tools .volume {
+  flex: 0 1 194px;
+}
+.volume input[type="range"] {
+  height: 44px;
+}
+.volume span {
+  width: 46px;
+  text-align: right;
+  color: var(--sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.volume-sheet {
+  padding-inline: 24px;
+}
+.volume-sheet h2 {
+  margin-inline: 0;
+}
+.volume-sheet p {
+  margin-bottom: 16px;
+  color: var(--sub);
+}
+.volume-sheet .primary {
+  margin-top: 10px;
+  width: 100%;
+}
+@media (min-width: 801px) and (max-width: 960px) {
+  footer:not(.expanded) .volume span {
+    display: none;
+  }
 }
 footer.expanded {
   position: fixed;
@@ -1069,7 +1103,8 @@ footer.expanded {
     width: 44px;
     height: 44px;
   }
-  footer:not(.expanded) :is(.extra, .previous, .player-tools, .progress span) {
+  footer:not(.expanded) :is(.extra, .previous, .progress span),
+  footer:not(.expanded) .player-tools > :not(.volume-trigger) {
     display: none;
   }
   footer:not(.expanded) .progress {
@@ -1250,13 +1285,17 @@ footer.embedded:not(.expanded) .now:hover {
     min-height: 38px;
   }
   footer.embedded:not(.expanded) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 0 4px;
     padding: 6px 4px 6px 8px;
   }
   footer.embedded:not(.expanded) .media.sp {
-    flex: 1;
+    grid-row: span 2;
   }
-  footer.embedded:not(.expanded) .now {
-    flex: none;
+  footer.embedded:not(.expanded) :is(.now, .volume-trigger) {
+    width: 44px;
+    height: 40px;
   }
   footer.embedded:not(.expanded) .deck {
     display: none;

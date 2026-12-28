@@ -65,6 +65,15 @@ const youtube = sdk<void>(
   "onYouTubeIframeAPIReady",
 );
 const unavailable = new Set<string>();
+function usesSpotify(track: Track, preferSpotify: boolean) {
+  return !!(
+    preferSpotify &&
+    track.sp &&
+    !track.yt &&
+    !track.file &&
+    !unavailable.has(track.sp)
+  );
+}
 export const fmt = (s: number) =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function reorder(queue: Track[], shuffle: boolean, current?: Track) {
@@ -145,17 +154,19 @@ export function useQueue() {
   };
 }
 type Props = {
+  wide: boolean;
   trackIds: Record<string, string>;
   queue: ReturnType<typeof useQueue>;
   first?: Track;
   list: Track[];
   meta: (track: Track) => Meta;
 };
-export function Player({ queue, first, list, meta, trackIds }: Props) {
+export function Player({ queue, first, list, meta, trackIds, wide }: Props) {
   const { playing, shuffle, repeat, paused, setPaused } = queue,
     t = playing?.track ?? first;
   const { useSp } = queue;
   const [vol, setVol] = usePreference("volume", 80);
+  const [lastVolume, setLastVolume] = usePreference("lastVolume", 80);
   const [expanded, expand] = useState(false);
   useEffect(() => {
     if (!expanded) return;
@@ -285,12 +296,7 @@ export function Player({ queue, first, list, meta, trackIds }: Props) {
           setError("Не удалось воспроизвести файл");
         }
       });
-    } else if (
-      track.sp &&
-      !track.yt &&
-      preferSpotify() &&
-      !unavailable.has(track.sp)
-    ) {
+    } else if (usesSpotify(track, preferSpotify())) {
       timeout = window.setTimeout(() => {
         if (!document.hidden) switchVideo();
       }, 8000);
@@ -399,10 +405,35 @@ export function Player({ queue, first, list, meta, trackIds }: Props) {
     return () => window.removeEventListener("keydown", key);
   });
   function volumeChange(v: number) {
+    if (!v && vol) setLastVolume(vol);
     setVol(v);
     audio.current!.volume = v / 100;
+    if (v && yt.current?.isMuted?.()) yt.current.unMute();
     yt.current?.setVolume?.(v);
   }
+  const showSpotifyHint =
+    mode === "sp" || (!mode && t && usesSpotify(t, useSp));
+  const volumeControls = (
+    <div className="volume">
+      {!showSpotifyHint && (
+        <button
+          className="icon"
+          title={vol ? "Выключить звук" : "Включить звук"}
+          onClick={() => volumeChange(vol ? 0 : lastVolume)}
+        >
+          {vol ? <Volume2 /> : <VolumeX />}
+        </button>
+      )}
+      <input
+        type="range"
+        value={vol}
+        title={showSpotifyHint ? "Громкость YouTube" : "Громкость"}
+        aria-valuetext={vol + "%"}
+        onChange={(e) => volumeChange(+e.target.value)}
+      />
+      <span>{vol}%</span>
+    </div>
+  );
   const cover = t && meta(t).img;
   const total = dur || ((t && meta(t).duration) || 0) / 1000;
   const pct = total ? (pos / total) * 1000 : 0;
@@ -566,22 +597,41 @@ export function Player({ queue, first, list, meta, trackIds }: Props) {
         >
           <MonitorSpeaker />
         </Popup>
-        {mode !== "sp" && (
-          <>
-            <button
-              className="icon"
-              title="Звук"
-              onClick={() => volumeChange(vol ? 0 : 80)}
-            >
-              {vol ? <Volume2 /> : <VolumeX />}
-            </button>
-            <input
-              type="range"
-              value={vol}
-              title="Громкость"
-              onChange={(e) => volumeChange(+e.target.value)}
-            />
-          </>
+        {!showSpotifyHint && (wide || expanded) ? (
+          volumeControls
+        ) : (
+          <Dialog.Root>
+            <Dialog.Trigger className="icon volume-trigger" title="Громкость">
+              {showSpotifyHint || vol ? <Volume2 /> : <VolumeX />}
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="overlay" />
+              <Dialog.Content
+                className="sheet volume-sheet"
+                aria-describedby={undefined}
+              >
+                <Dialog.Title>Громкость</Dialog.Title>
+                <Dialog.Close className="icon close" title="Закрыть">
+                  <X />
+                </Dialog.Close>
+                {showSpotifyHint && (
+                  <>
+                    <p>Громкость Spotify регулируется на устройстве.</p>
+                    <strong>Громкость YouTube</strong>
+                  </>
+                )}
+                {volumeControls}
+                {showSpotifyHint && (
+                  <Dialog.Close
+                    className="primary"
+                    onClick={() => queue.changeSource(false)}
+                  >
+                    {playing ? "Начать заново на YouTube" : "Выбрать YouTube"}
+                  </Dialog.Close>
+                )}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         )}
       </div>
     </footer>

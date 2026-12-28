@@ -1,5 +1,5 @@
 import { useImportedProfiles } from "./profiles";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { load } from "../scripts/legacy";
 import { compare } from "../lib/compare";
 
@@ -104,23 +104,7 @@ test("mobile themes, navigation, search and uninterrupted playback", async ({
     r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
   );
   await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
-  await page.route("**/embed/iframe-api/v1", (r) =>
-    r.fulfill({
-      contentType: "text/javascript",
-      body: `
-window.onSpotifyIframeApiReady({createController(node,opts,cb){
- const frame=document.createElement('iframe')
- frame.title='Spotify'
- frame.height=opts.height
- node.replaceWith(frame)
- let paused=true
- const handlers={}
- function update(){handlers.playback_update({data:{position:1000,duration:199000,isPaused:paused}})}
- cb({addListener(name,fn){handlers[name]=fn},play(){paused=false;update()},pause(){paused=true;update()},togglePlay(){paused=!paused;update()},seek(){}})
- handlers.ready()
-}})`,
-    }),
-  );
+  await mockSpotify(page);
   await useImportedProfiles(page);
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass("dark");
@@ -161,4 +145,88 @@ window.onSpotifyIframeApiReady({createController(node,opts,cb){
   await expect(
     page.locator('.hero a[title="Открыть в Spotify"]'),
   ).toHaveAttribute("href", /5gf2Y5sqm6vwypLkxCbbxB/);
+});
+
+async function mockSpotify(page: Page) {
+  await page.route("**/embed/iframe-api/v1", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `
+window.onSpotifyIframeApiReady({createController(node,opts,cb){
+ const frame=document.createElement('iframe')
+ frame.title='Spotify'
+ frame.height=opts.height
+ node.replaceWith(frame)
+ let paused=true
+ const handlers={}
+ function update(){handlers.playback_update({data:{position:1000,duration:199000,isPaused:paused}})}
+ cb({addListener(name,fn){handlers[name]=fn},play(){paused=false;update()},pause(){paused=true;update()},togglePlay(){paused=!paused;update()},seek(){}})
+ handlers.ready()
+}})`,
+    }),
+  );
+}
+
+test("volume is available from the mini player and follows playback across layouts", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.route("**/*", (r) =>
+    r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
+  );
+  await useImportedProfiles(page);
+  await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
+  await mockSpotify(page);
+  await page.route("**/yt?*", (r) => r.fulfill({ json: { id: "video" } }));
+  await page.route("**/iframe_api", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `
+window.YT = { Player: class {
+  constructor(node, options) {
+    this.node = node
+    options.events.onReady({target: this})
+  }
+  setVolume(value) { this.node.dataset.volume = value }
+  playVideo() {}
+  destroy() {}
+}}
+window.onYouTubeIframeAPIReady()`,
+    }),
+  );
+  await page.goto("/");
+  await page.locator("aside .playlist-link").first().click();
+  await page.locator(".hero .primary").click();
+  await expect(page.locator("footer iframe")).toBeVisible();
+  const speaker = page.getByRole("button", { name: "Громкость", exact: true });
+  await speaker.click();
+  await expect(page.getByRole("dialog")).toContainText("на устройстве");
+  await page.getByRole("slider", { name: "Громкость YouTube" }).fill("37");
+  await expect(page.locator("footer iframe")).toBeVisible();
+  await page.getByRole("button", { name: "Начать заново на YouTube" }).click();
+  const video = page.locator(".video > div");
+  await expect(video).toHaveAttribute("data-volume", "37");
+  await speaker.click();
+  const slider = page.getByRole("slider", { name: "Громкость", exact: true });
+  await slider.press("ArrowRight");
+  await expect(video).toHaveAttribute("data-volume", "38");
+  await page.getByTitle("Выключить звук").click();
+  await expect(video).toHaveAttribute("data-volume", "0");
+  await page.getByTitle("Включить звук").click();
+  await expect(video).toHaveAttribute("data-volume", "38");
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Открыть плеер").click();
+  await expect(slider).toHaveValue("38");
+  await page.getByTitle("Свернуть", { exact: true }).click();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await slider.fill("25");
+  await page.getByTitle("Дальше").click();
+  await expect(video).toHaveAttribute("data-volume", "25");
+  await page.reload();
+  await expect(slider).toHaveValue("25");
+  await page.getByTitle("Выключить звук").click();
+  await page.reload();
+  await page.getByTitle("Включить звук").click();
+  await expect(slider).toHaveValue("25");
 });

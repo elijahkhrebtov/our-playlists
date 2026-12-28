@@ -264,6 +264,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <Player
+          wide={wide}
           trackIds={data.trackIds}
           queue={queue}
           first={playerList[0]}
