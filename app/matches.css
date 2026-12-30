@@ -1052,3 +1052,244 @@
     }
   }
 }
+
+.match-links,
+.taste-key,
+.taste-key a,
+.taste-measures > div,
+.taste-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.match-links,
+.taste-key {
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.tone-0 {
+  color: var(--accent);
+}
+.tone-1 {
+  color: #08776a;
+}
+.dark .tone-1 {
+  color: #51d5bc;
+}
+.taste-key a {
+  min-height: 36px;
+  gap: 6px;
+  font-size: 14px;
+}
+.taste-key a::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.taste-key .tone-1::before {
+  border-radius: 1px;
+}
+.taste-key span {
+  font-size: 13px;
+  color: var(--sub);
+}
+.taste-breakdown,
+.taste-highlights {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  margin: 14px 0;
+}
+.taste-radar {
+  width: 100%;
+  max-width: 390px;
+  justify-self: center;
+}
+.taste-radar text {
+  fill: var(--sub);
+  font-size: 12px;
+  font-weight: 500;
+}
+.taste-measures > div {
+  min-height: 32px;
+  font-size: 14px;
+  gap: 8px;
+}
+.taste-measures > div > span:first-child {
+  width: 122px;
+}
+.taste-bars {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+.taste-measures .m-bar i {
+  background: currentColor;
+  transition: none;
+}
+.taste-measures b {
+  width: 64px;
+  text-align: right;
+  font-weight: 580;
+  white-space: nowrap;
+}
+.taste-spread {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 8px;
+}
+.taste-highlights {
+  background: var(--side);
+  border-radius: 16px;
+  padding: 14px 18px;
+}
+.taste-highlights > div {
+  min-width: 0;
+}
+.taste-highlights .m-song {
+  width: 100%;
+  margin-top: 7px;
+}
+.taste-highlights .m-art > span:not(.art) {
+  width: 24px;
+  height: 24px;
+  bottom: 2px;
+  right: 2px;
+}
+.taste-score {
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--active);
+  margin-bottom: 14px;
+}
+.taste-score strong {
+  color: var(--accent);
+  font-size: clamp(28px, 4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  margin-left: auto;
+}
+.taste-plot {
+  position: relative;
+  margin: 28px;
+  height: clamp(270px, 38vh, 400px);
+  outline: 24px solid var(--side);
+  background: var(--side);
+  border-radius: 2px;
+}
+.taste-plot::before,
+.taste-plot::after {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  border-right: 1px dashed var(--line);
+}
+.taste-plot::after {
+  inset: 0 0 50%;
+  border-right: 0;
+  border-bottom: 1px dashed var(--line);
+}
+.taste-plot button {
+  position: absolute;
+  translate: -50% 50%;
+  border-radius: 100%;
+  width: 36px;
+  height: 36px;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--accent);
+  background: var(--active);
+  border: 2px solid var(--bg);
+  z-index: 1;
+}
+.taste-plot button:is([aria-pressed="true"], :hover, :focus-visible) {
+  background: var(--tone);
+  color: white;
+  z-index: 2;
+}
+.taste-map .inspect {
+  margin-top: 38px;
+}
+@media (min-width: 600px) {
+  .taste-highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px), (min-width: 730px) and (max-width: 800px) {
+  .taste-breakdown {
+    grid-template-columns: 42% 1fr;
+    gap: 4%;
+  }
+}
+@media (max-width: 800px) {
+  .match-links {
+    justify-content: center;
+  }
+  .match-links .match-summary {
+    min-height: 28px;
+  }
+}
+@media (max-width: 480px) {
+  .taste-score .twin {
+    display: none;
+  }
+  .taste-score {
+    padding: 14px;
+  }
+  .taste-score small {
+    font-size: 12px;
+  }
+  .taste-measures > div {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .taste-measures > div > span:first-child {
+    width: 108px;
+  }
+  .taste-measures b {
+    width: 58px;
+  }
+  .m-nav a {
+    padding-inline: 0;
+    font-size: 13px;
+  }
+}
+.taste-extremes {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+}
+.taste-extremes .inspect {
+  margin: 0;
+}
+.taste-key b {
+  overflow-wrap: anywhere;
+}
+.taste-key a {
+  flex-wrap: wrap;
+}
+@media (max-width: 390px) {
+  .taste-plot button {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+    border-width: 1px;
+  }
+  .taste-plot {
+    margin-inline: 18px;
+    outline-width: 16px;
+    min-height: 340px;
+  }
+  .taste-radar text {
+    font-size: 13px;
+  }
+  .m-title {
+    gap: 4px;
+  }
+  .m-title h1 {
+    font-size: clamp(23px, 7vw, 27px);
+  }
+}

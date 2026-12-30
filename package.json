@@ -11,7 +11,8 @@
     "db:migrate": "node --env-file=.env --import tsx scripts/migrate.ts",
     "db:import": "node --env-file=.env --import tsx scripts/import.ts",
     "spotify:check": "node --env-file=.env --import tsx scripts/check-spotify.ts",
-    "db:links": "node --env-file=.env --import tsx scripts/link-playlists.ts"
+    "db:links": "node --env-file=.env --import tsx scripts/link-playlists.ts",
+    "db:features": "node --env-file=.env --import tsx scripts/features.ts"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "~6.0.0",

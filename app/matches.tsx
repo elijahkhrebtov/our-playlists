@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useLibrary } from "./collection";
+import { Taste, TasteNote, TasteStatus, useTaste } from "./taste";
 import { Help } from "./activity";
 import { Art, Theme, trackCount, usePreference } from "./ui";
 import { artistsLabel, percent, noun } from "./shared";
@@ -57,6 +58,9 @@ function path(lists: Playlist[], a: number, others: number[] = []) {
         : "")
   );
 }
+function tastePath(base: string) {
+  return base + (base.includes("?") ? "&" : "?") + "view=taste";
+}
 function Pick({
   a,
   others,
@@ -68,6 +72,7 @@ function Pick({
 }) {
   const { playlists: p, people } = useLibrary();
   const router = useRouter();
+  const taste = useSearchParams().get("view") === "taste";
   const [draft, choose] = useState(others),
     [q, search] = useState(""),
     [open, setOpen] = useState(false);
@@ -75,7 +80,8 @@ function Pick({
   const item = primary ? p[a] : others.length === 1 ? p[others[0]] : null;
   function go(index: number, targets: number[]) {
     setOpen(false);
-    router.push(path(p, index, targets), { scroll: false });
+    const target = path(p, index, targets);
+    router.push(taste ? tastePath(target) : target, { scroll: false });
   }
   return (
     <Dialog.Root
@@ -494,94 +500,129 @@ function Multi({ ids }: { ids: number[] }) {
 }
 function Matrix() {
   const { matches, playlists: p } = useLibrary();
-  const [metric, set] = useOption<Metric>("metric", [
+  const [metric, set] = useOption<Metric | "taste">("metric", [
     "score",
     "artists",
     "songs",
+    "taste",
   ]);
   const [pair, inspect] = useState<Pair>(matches.pairs[0]);
-  const max = Math.max(0, ...matches.pairs.map((x) => x[metric]));
-  const value = (r: Pair) =>
-    metric === "score" ? percent(r.score) : r[metric];
+  const taste = metric === "taste";
+  const query = useTaste(taste);
+  const options = { ...metrics, taste: "Вкусы" };
+  const amount = (r: Pair) =>
+    metric === "taste"
+      ? query.data?.pairs[p[r.a].id]?.[p[r.b].id]?.score
+      : r[metric];
+  const scores = matches.pairs.map(amount).filter((n) => n !== undefined);
+  const max = Math.max(0, ...scores);
+  const min = taste ? Math.min(max, ...scores) : 0;
+  const value = (r: Pair) => {
+    const n = amount(r);
+    return n === undefined ? "—" : taste || metric === "score" ? percent(n) : n;
+  };
+  const level = (r: Pair) => {
+    const n = amount(r);
+    if (n === undefined) return 0;
+    return max === min
+      ? max
+        ? 5
+        : 0
+      : Math.ceil(((n - min) / (max - min)) * 5);
+  };
   if (!pair) return <p>Нужно хотя бы два плейлиста</p>;
   return (
     <>
       <Tabs
-        options={metrics}
+        options={options}
         label="Показатель матрицы"
         value={metric}
         select={set}
       />
-      <Link className="inspect" href={path(p, pair.a, [pair.b])}>
-        <PairCovers a={pair.a} b={pair.b} />
-        <div>
-          <b>
-            {p[pair.a].owner} × {p[pair.b].owner}
-          </b>
-          <small>
-            {trackCount(pair.songs)} · {artistsLabel(pair.artists)}
-          </small>
-        </div>
-        <strong>{percent(pair.score)}</strong>
-        <ArrowRight size={18} />
-      </Link>
-      <div className="heat-wrap">
-        <div
-          className="heat"
-          style={{
-            gridTemplateColumns:
-              "104px repeat(" + p.length + ", minmax(48px,1fr))",
-          }}
-        >
-          <span className="corner" />
-          {p.map((x) => (
-            <span className="col" key={x.slug} title={x.owner}>
-              <Art src={x.avatar ?? x.cover} alt={x.owner} />
-            </span>
-          ))}
-          {matches.matrix.map((row, i) => (
-            <div className="heat-row" key={i}>
-              <div className="axis">
-                <Art src={p[i].avatar ?? p[i].cover} />
-                {p[i].owner}
-              </div>
-              {row.map((r) => {
-                const text =
-                  p[i].owner +
-                  " × " +
-                  p[r.b].owner +
-                  " · " +
-                  metrics[metric] +
-                  ": " +
-                  value(r);
-                return i === r.b ? (
-                  <span key={r.b} className="diagonal">
-                    —
-                  </span>
-                ) : (
-                  <button
-                    key={r.b}
-                    data-level={Math.ceil((r[metric] / (max || 1)) * 5)}
-                    title={text}
-                    aria-label={text}
-                    aria-pressed={pair.a === i && pair.b === r.b}
-                    onClick={() => inspect(r)}
-                  >
-                    {value(r)}
-                  </button>
-                );
-              })}
+      {taste && !query.data ? (
+        <TasteStatus query={query} />
+      ) : (
+        <>
+          <Link
+            className="inspect"
+            href={
+              taste
+                ? tastePath(path(p, pair.a, [pair.b]))
+                : path(p, pair.a, [pair.b])
+            }
+          >
+            <PairCovers a={pair.a} b={pair.b} />
+            <div>
+              <b>
+                {p[pair.a].owner} × {p[pair.b].owner}
+              </b>
+              <small>
+                {trackCount(pair.songs)} · {artistsLabel(pair.artists)}
+              </small>
             </div>
-          ))}
-        </div>
-      </div>
-      <div className="legend">
-        0
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <span key={i} data-level={i} />
-        ))}
-        {metric === "score" ? percent(max) : max}
-      </div>
+            <strong>{taste ? value(pair) : percent(pair.score)}</strong>
+            <ArrowRight size={18} />
+          </Link>
+          <div className="heat-wrap">
+            <div
+              className="heat"
+              style={{
+                gridTemplateColumns:
+                  "104px repeat(" + p.length + ", minmax(48px,1fr))",
+              }}
+            >
+              <span className="corner" />
+              {p.map((x) => (
+                <span className="col" key={x.slug} title={x.owner}>
+                  <Art src={x.avatar ?? x.cover} alt={x.owner} />
+                </span>
+              ))}
+              {matches.matrix.map((row, i) => (
+                <div className="heat-row" key={i}>
+                  <div className="axis">
+                    <Art src={p[i].avatar ?? p[i].cover} />
+                    {p[i].owner}
+                  </div>
+                  {row.map((r) => {
+                    const text =
+                      p[i].owner +
+                      " × " +
+                      p[r.b].owner +
+                      " · " +
+                      options[metric] +
+                      ": " +
+                      value(r);
+                    return i === r.b ? (
+                      <span key={r.b} className="diagonal">
+                        —
+                      </span>
+                    ) : (
+                      <button
+                        key={r.b}
+                        data-level={level(r)}
+                        title={text}
+                        aria-label={text}
+                        aria-pressed={pair.a === i && pair.b === r.b}
+                        onClick={() => inspect(r)}
+                      >
+                        {value(r)}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="legend">
+            {taste ? percent(min) : 0}
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span key={i} data-level={i} />
+            ))}
+            {taste || metric === "score" ? percent(max) : max}
+          </div>
+          {taste && <TasteNote />}
+        </>
+      )}
     </>
   );
 }
@@ -605,8 +646,13 @@ export default function Matches({
   useEffect(() => {
     if (a >= 0) save(parts[0]);
   }, [a]);
-  const active = overview ? 0 : matrix ? 2 : 1;
+  const taste = useSearchParams().get("view") === "taste" && a >= 0;
+  const active = overview ? 0 : matrix ? 3 : taste ? 2 : 1;
   const valid = a >= 0 && !others.includes(-1) && parts.length <= 2;
+  const rankingUrl =
+    "/matches/" +
+    (lookup(last) >= 0 ? last : lookup(recent) >= 0 ? recent : p[0]?.slug);
+  const current = valid ? path(p, a, others) : rankingUrl;
   return (
     <div className="page matches">
       <div className="m-title">
@@ -618,19 +664,15 @@ export default function Matches({
         </div>
       </div>
       <nav className="m-nav" aria-label="Совпадения">
-        {["Обзор", "Сравнение", "Матрица"].map((n, i) => (
+        {["Обзор", "Сравнение", "Вкусы", "Матрица"].map((n, i) => (
           <Link
             key={n}
             aria-current={active === i ? "page" : undefined}
             href={
               [
                 "/matches",
-                "/matches/" +
-                  (lookup(last) >= 0
-                    ? last
-                    : lookup(recent) >= 0
-                      ? recent
-                      : p[0]?.slug),
+                taste ? current : rankingUrl,
+                tastePath(current),
                 "/matches/matrix",
               ][i]
             }
@@ -651,7 +693,11 @@ export default function Matches({
               <Link
                 className="swap"
                 title="Поменять местами"
-                href={path(p, others[0], [a])}
+                href={
+                  taste
+                    ? tastePath(path(p, others[0], [a]))
+                    : path(p, others[0], [a])
+                }
               >
                 <ArrowLeftRight size={18} />
               </Link>
@@ -660,7 +706,9 @@ export default function Matches({
             )}
             <Pick a={a} others={others} />
           </div>
-          {others.length === 0 ? (
+          {taste ? (
+            <Taste a={a} others={others} />
+          ) : others.length === 0 ? (
             <Ranking a={a} />
           ) : others.length === 1 ? (
             <PairView a={a} b={others[0]} />
@@ -671,7 +719,7 @@ export default function Matches({
       ) : (
         <p className="no-results">Плейлист не найден</p>
       )}
-      <ScoreNote />
+      {!taste && <ScoreNote />}
       {!matrix && <SourcePicker />}
     </div>
   );

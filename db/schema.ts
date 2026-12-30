@@ -189,3 +189,12 @@ export const sessions = pgTable(
   },
   (t) => [index().on(t.expiresAt)],
 );
+
+export const audioFeatures = pgTable("audio_features", {
+  trackId: uuid()
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+  features: jsonb().$type<import("../lib/taste").Features>().notNull(),
+  matchedBy: text().$type<"spotify" | "isrc">().notNull(),
+  importedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+});

@@ -4,6 +4,7 @@ import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowUpDown,
+  ChartRadar,
   ArrowRight,
   ListFilter,
   Check,
@@ -264,10 +265,18 @@ export function PlaylistView() {
               </span>
             )}
           </div>
-          <Link className="match-summary" href={"/matches/" + p.slug}>
-            Совпадения: {trackCount(stats.shared)} · {artistsLabel(stats.bands)}{" "}
-            <ArrowRight size={15} />
-          </Link>
+          <div className="match-links">
+            <Link className="match-summary" href={"/matches/" + p.slug}>
+              Совпадения: {trackCount(stats.shared)} ·{" "}
+              {artistsLabel(stats.bands)} <ArrowRight size={15} />
+            </Link>
+            <Link
+              className="match-summary"
+              href={"/matches/" + p.slug + "?view=taste"}
+            >
+              <ChartRadar size={16} /> Музыкальный профиль
+            </Link>
+          </div>
           <div className="actions">
             <button className="primary" onClick={play} disabled={!list.length}>
               {here && !queue.paused ? (

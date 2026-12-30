@@ -44,7 +44,7 @@ export function PlayAll({ tracks }: { tracks: Track[] }) {
     </button>
   ) : null;
 }
-function Song({
+export function Song({
   track,
   list,
   tile = false,

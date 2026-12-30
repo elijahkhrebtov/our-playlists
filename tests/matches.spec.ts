@@ -1,8 +1,10 @@
 import { useImportedProfiles } from "./profiles";
 import { expect, test } from "@playwright/test";
-import { compare, within } from "../lib/compare";
+import type { TasteTrack } from "../lib/taste";
+import { matchFeatures } from "../lib/reccobeats";
+import { compare, compareTaste, within } from "../lib/compare";
 import { load } from "../scripts/legacy";
-import { band, songKey } from "../lib/music";
+import { band, songKey, type CollectionData } from "../lib/music";
 
 test("collection, pair and subgroup counts match the imported snapshot", () => {
   const people = load(),
@@ -60,6 +62,101 @@ test.describe("Совпадения", () => {
     );
     await useImportedProfiles(page);
     await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
+  });
+  test("musical profiles, group selection and a symmetric taste matrix", async ({
+    page,
+    request,
+  }) => {
+    const { playlists, people }: CollectionData = await (
+      await request.get("/collection")
+    ).json();
+    const data = compareTaste(
+      new Map(
+        playlists.map((p, i) => [
+          p.id,
+          people[i].tracks.map((t, j) => ({
+            ...t,
+            features: {
+              energy: 0.1 + i * 0.05,
+              valence: (j % 5) / 5,
+              tempo: 100 + i,
+              danceability: 0.5,
+              acousticness: 0.2,
+              instrumentalness: 0.2,
+              speechiness: 0.1,
+            },
+          })),
+        ]),
+      ),
+    );
+    await page.route("**/taste", (r) => r.fulfill({ json: data }));
+    await page.setViewportSize({ width: 320, height: 710 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/playlists/ilya");
+    await page.getByRole("link", { name: "Музыкальный профиль" }).click();
+    await expect(page.locator(".taste-ranking a")).toHaveCount(12);
+    await expect(page.locator(".taste-key")).toContainText("125 из 125");
+    await expect(page.locator(".taste-highlights .m-song")).toHaveCount(2);
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(1);
+    await page.getByRole("button", { name: "Карта настроения" }).click();
+    await expect(page.locator(".taste-plot button")).toHaveCount(13);
+    await page.getByRole("button", { name: "Рейтинг", exact: true }).click();
+    await page.locator(".taste-ranking a").filter({ hasText: "Даша" }).click();
+    await expect(page).toHaveURL(/matches\/ilya\/dasha\?view=taste$/);
+    const score = await page.locator(".taste-score strong").innerText();
+    await expect(page.locator(".taste-score")).toContainText("0 общих треков");
+    await expect(page.locator(".taste .m-row")).toHaveCount(5);
+    await page.reload();
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(2);
+    await page.locator(".swap").click();
+    await expect(page).toHaveURL(/matches\/dasha\/ilya\?view=taste$/);
+    await expect(page.locator(".taste-score strong")).toHaveText(score);
+    await page.goBack();
+    await expect(page).toHaveURL(/matches\/ilya\/dasha\?view=taste$/);
+    await expect(
+      page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).resolves.toBe(true);
+    await page.getByRole("button", { name: "Сравнить с" }).click();
+    await page
+      .locator(".picker-items .queue-item")
+      .filter({ hasText: "Саша" })
+      .click();
+    await page.getByRole("button", { name: "Сравнить · 2" }).click();
+    await expect(page).toHaveURL(/with=dasha,sasha&view=taste/);
+    await page.reload();
+    await expect(page.locator(".taste-ranking a")).toHaveCount(2);
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.locator(".m-nav").getByText("Матрица").click();
+    await page.getByRole("button", { name: "Вкусы", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Илья × Даша · Вкусы: " + score })
+      .click();
+    await page.locator(".inspect").click();
+    await expect(page).toHaveURL(/matches\/ilya\/dasha\?view=taste$/);
+    await expect(page.locator(".taste-score strong")).toHaveText(score);
+    await page.locator(".m-nav").getByText("Сравнение").click();
+    await expect(page).toHaveURL(/matches\/ilya\/dasha$/);
+    await expect(page.locator(".no-results")).toHaveText("Общих треков нет");
+  });
+  test("taste outages leave artist and track comparisons usable", async ({
+    page,
+  }) => {
+    await page.route("**/taste", (r) => r.fulfill({ status: 503, json: {} }));
+    await page.goto("/matches/ilya?view=taste");
+    await expect(page.getByText("Повторить")).toBeVisible();
+    await page.route("**/taste", (r) =>
+      r.fulfill({ json: { profiles: {}, pairs: {} } }),
+    );
+    await page.getByText("Повторить").click();
+    await expect(page.locator(".taste")).toContainText("Недостаточно данных");
+    await expect(page.locator(".taste-ranking strong").first()).toHaveText("—");
+    await page.locator(".m-nav").getByText("Сравнение").click();
+    await expect(page.locator(".ranking a")).toHaveCount(12);
   });
   test("overview, filtered songs, artist drilldown and matrix deep link", async ({
     page,
@@ -161,4 +258,98 @@ test.describe("Совпадения", () => {
     await page.locator(".m-nav").getByText("Сравнение").click();
     await expect(page).toHaveURL(/matches\/ilya$/);
   });
+});
+
+test("taste compares distributions independently of song and artist overlap", () => {
+  const rows = (name: string, energies: number[]) =>
+    energies.map((energy, i) => ({
+      id: name + i,
+      n: "Song " + i,
+      a: name,
+      features: {
+        energy,
+        valence: 0.4,
+        danceability: 0.6,
+        acousticness: 0.5,
+        tempo: 120,
+        instrumentalness: 0,
+        speechiness: 0.1,
+      },
+    }));
+  const first = rows("one", [0, 0, 0, 1, 1, 1]);
+  const other = rows("two", [1, 1, 1, 0, 0, 0]);
+  const flat = rows("three", Array(6).fill(0.5));
+  const copy = {
+    ...first[0],
+    id: "edition",
+    n: "Song 0 - Live",
+    features: flat[0].features,
+  };
+  const result = compareTaste(
+    new Map<string, TasteTrack[]>([
+      ["a", [{ ...first[0], features: null }, ...first, copy]],
+      ["b", other],
+      ["c", flat],
+      ["empty", []],
+      ["tiny", first.slice(0, 4)],
+      [
+        "partial",
+        [
+          ...first,
+          ...rows("missing", Array(7).fill(0.5)).map((t) => ({
+            ...t,
+            features: null,
+          })),
+        ],
+      ],
+      ["shared", [copy, ...flat]],
+    ]),
+  );
+  expect(result.profiles.a).toMatchObject({
+    covered: 6,
+    total: 6,
+    summary: { values: { energy: 0.5 } },
+  });
+  expect(result.pairs.a.b.score).toBe(100);
+  expect(result.pairs.a.c.score).toBe(80);
+  expect(result.pairs.c.a.score).toBe(80);
+  expect(result.pairs.a.b.picks).toHaveLength(5);
+  expect(result.pairs.a.shared.picks).not.toContain("edition");
+  expect(result.profiles.c.summary?.diversity).toBeCloseTo(0);
+  for (const key of ["empty", "tiny", "partial"]) {
+    expect(result.profiles[key].summary).toBeNull();
+    expect(result.pairs.a[key]).toBeUndefined();
+  }
+});
+
+test("audio features require valid measurements and unambiguous recordings", () => {
+  const id = "A".repeat(22);
+  const track = { trackId: "one", spotify: id, isrc: "abc123" };
+  const feature = {
+    href: "https://open.spotify.com/track/" + id,
+    isrc: "ABC123",
+    energy: 0.75,
+    valence: 0.6,
+    danceability: 0.4,
+    acousticness: 0,
+    tempo: 140,
+    instrumentalness: 0,
+    speechiness: 0,
+  };
+  const fallback = { ...feature, href: null };
+  expect(
+    matchFeatures([track], [fallback, feature]).get("one")?.matchedBy,
+  ).toBe("spotify");
+  expect(
+    matchFeatures([track], [fallback, fallback]).get("one")?.matchedBy,
+  ).toBe("isrc");
+  for (const records of [
+    [{ ...feature, tempo: 0 }],
+    [{ ...feature, valence: 1.1 }],
+    [{ ...feature, energy: null }],
+    [fallback, { ...fallback, tempo: 75 }],
+    [{ ...feature, isrc: "different" }],
+  ]) {
+    expect(matchFeatures([track], records).size).toBe(0);
+  }
 });

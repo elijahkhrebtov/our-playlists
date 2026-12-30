@@ -1,3 +1,10 @@
+import {
+  tasteProfile,
+  tasteSimilarity,
+  tastePicks,
+  type TasteTrack,
+  type TasteData,
+} from "./taste";
 import { Member, Track, band, songKey } from "./music";
 
 export type Group = { track: Track; by: Map<number, Track[]> };
@@ -107,4 +114,23 @@ export function compare(people: Member[]) {
       };
     },
   };
+}
+
+export function compareTaste(lists: Map<string, TasteTrack[]>): TasteData {
+  const profiles: TasteData["profiles"] = {};
+  const pairs: TasteData["pairs"] = {};
+  const ready = new Map<string, ReturnType<typeof tasteProfile>>();
+  for (const [id, tracks] of lists) {
+    const analysis = tasteProfile(tracks);
+    profiles[id] = analysis.profile;
+    pairs[id] = {};
+    if (!analysis.profile.summary) continue;
+    for (const [other, previous] of ready) {
+      const score = tasteSimilarity(analysis, previous);
+      pairs[id][other] = { score, picks: tastePicks(analysis, previous) };
+      pairs[other][id] = { score, picks: tastePicks(previous, analysis) };
+    }
+    ready.set(id, analysis);
+  }
+  return { profiles, pairs };
 }
