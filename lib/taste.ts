@@ -29,6 +29,24 @@ export type TasteData = {
   pairs: Record<string, Record<string, { score: number; picks: string[] }>>;
 };
 
+// Average the playlist summaries so a longer list has no extra influence.
+export function averageTaste(data: TasteData, selected: string) {
+  if (!data.profiles[selected]?.summary) return null;
+  const others = Object.entries(data.profiles).flatMap(([id, profile]) =>
+    id !== selected && profile.summary ? [profile.summary] : [],
+  );
+  if (!others.length) return null;
+  const mean = (get: (s: (typeof others)[number]) => number) =>
+    others.reduce((sum, s) => sum + get(s), 0) / others.length;
+  const values = {} as Features;
+  for (const k of dimensions) values[k] = mean((s) => s.values[k]);
+  return {
+    count: others.length,
+    values,
+    diversity: mean((s) => s.diversity),
+  };
+}
+
 export const scale = (k: Dimension, value: number) =>
   k === "tempo" ? Math.max(0, Math.min(1, (value - 50) / 160)) : value;
 

@@ -1055,7 +1055,8 @@
 
 .match-links,
 .taste-key,
-.taste-key a,
+.taste-key > div,
+.taste-key [data-line],
 .taste-measures > div,
 .taste-score {
   display: flex;
@@ -1067,29 +1068,44 @@
   flex-wrap: wrap;
   gap: 0 18px;
 }
-.tone-0 {
-  color: var(--accent);
+.taste {
+  --taste-second: #08776a;
+  --taste-lightness: 48%;
 }
-.tone-1 {
-  color: #08776a;
+.dark .taste {
+  --taste-second: #51d5bc;
+  --taste-lightness: 78%;
 }
-.dark .tone-1 {
-  color: #51d5bc;
+.taste-key > div {
+  gap: 0;
+  min-width: 0;
 }
-.taste-key a {
+.taste-key button {
+  width: 38px;
+  height: 40px;
+  flex: none;
+  justify-content: center;
+  border-radius: 10px;
+}
+.taste-key button:hover {
+  background: var(--soft);
+}
+.taste-key button[aria-pressed="false"],
+.taste-key button[aria-pressed="false"] + [data-line] {
+  color: var(--muted);
+}
+.taste-key [data-line] {
   min-height: 36px;
   gap: 6px;
   font-size: 14px;
 }
-.taste-key a::before {
+.taste-key [data-line]::before {
   content: "";
-  width: 9px;
-  height: 9px;
-  background: currentColor;
-  border-radius: 50%;
+  width: 20px;
+  border-top: 3px solid;
 }
-.taste-key .tone-1::before {
-  border-radius: 1px;
+.taste-key [data-line="dashed"]::before {
+  border-top-style: dashed;
 }
 .taste-key span {
   font-size: 13px;
@@ -1104,13 +1120,30 @@
 }
 .taste-radar {
   width: 100%;
-  max-width: 390px;
+  max-width: 460px;
   justify-self: center;
 }
 .taste-radar text {
   fill: var(--sub);
   font-size: 12px;
   font-weight: 500;
+}
+.taste-measures {
+  min-width: 0;
+}
+.taste-table {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.taste-table > div {
+  width: max-content;
+  min-width: 100%;
+}
+.taste-table > div > span:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 1;
 }
 .taste-measures > div {
   min-height: 32px;
@@ -1220,7 +1253,7 @@
 }
 @media (min-width: 1100px), (min-width: 730px) and (max-width: 800px) {
   .taste-breakdown {
-    grid-template-columns: 42% 1fr;
+    grid-template-columns: 46% minmax(0, 1fr);
     gap: 4%;
   }
 }
@@ -1268,7 +1301,7 @@
 .taste-key b {
   overflow-wrap: anywhere;
 }
-.taste-key a {
+.taste-key [data-line] {
   flex-wrap: wrap;
 }
 @media (max-width: 390px) {

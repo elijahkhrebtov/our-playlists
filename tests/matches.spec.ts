@@ -1,6 +1,6 @@
 import { useImportedProfiles } from "./profiles";
 import { expect, test } from "@playwright/test";
-import type { TasteTrack } from "../lib/taste";
+import { averageTaste, type TasteTrack } from "../lib/taste";
 import { matchFeatures } from "../lib/reccobeats";
 import { compare, compareTaste, within } from "../lib/compare";
 import { load } from "../scripts/legacy";
@@ -97,21 +97,65 @@ test.describe("Совпадения", () => {
     await expect(page.locator(".taste-ranking a")).toHaveCount(12);
     await expect(page.locator(".taste-key")).toContainText("125 из 125");
     await expect(page.locator(".taste-highlights .m-song")).toHaveCount(2);
+    await expect(page.locator(".taste-key")).toContainText("12 плейлистов");
+    await expect(page.locator(".taste-radar circle")).toHaveCount(14);
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(2);
+    await expect(
+      page.locator(".taste-measures > div").first().locator("b").last(),
+    ).toContainText("38%");
+    await expect(
+      page.getByText(/Средняя совместимость с остальными/),
+    ).toBeVisible();
+    const average = page.getByRole("button", {
+      name: "На графике · Среднее по остальным",
+    });
+    await average.click();
     await expect(
       page.locator(".taste-radar polygon[stroke-width]"),
     ).toHaveCount(1);
+    await average.click();
+    await expect(page.locator(".taste-radar polygon[clip-path]")).toHaveCount(
+      1,
+    );
+    for (const label of ["Энергичность", "Настроение", "Ритмичность"]) {
+      await expect(page.locator(".taste-radar").getByText(label)).toBeVisible();
+      await expect(
+        page.locator(".taste-measures").getByText(label),
+      ).toBeVisible();
+    }
     await page.getByRole("button", { name: "Карта настроения" }).click();
+    await expect(page.locator(".taste-map .inspect")).toContainText(
+      /Энергичность.*Настроение/,
+    );
     await expect(page.locator(".taste-plot button")).toHaveCount(13);
     await page.getByRole("button", { name: "Рейтинг", exact: true }).click();
     await page.locator(".taste-ranking a").filter({ hasText: "Даша" }).click();
     await expect(page).toHaveURL(/matches\/ilya\/dasha\?view=taste$/);
     const score = await page.locator(".taste-score strong").innerText();
+    await expect(average).toHaveCount(0);
     await expect(page.locator(".taste-score")).toContainText("0 общих треков");
     await expect(page.locator(".taste .m-row")).toHaveCount(5);
     await page.reload();
     await expect(
       page.locator(".taste-radar polygon[stroke-width]"),
     ).toHaveCount(2);
+    await expect(page.locator(".taste-radar")).toHaveCount(1);
+    await expect(page.locator('.taste-radar circle[fill="none"]')).toHaveCount(7);
+    await expect(page.locator(".taste-radar polygon[clip-path]")).toHaveCount(
+      1,
+    );
+    const toggle = page.getByRole("button", { name: "На графике · Даша" });
+    await toggle.click();
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(1);
+    await toggle.click();
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(2);
+    await expect(page.locator(".taste-score strong")).toHaveText(score);
     await page.locator(".swap").click();
     await expect(page).toHaveURL(/matches\/dasha\/ilya\?view=taste$/);
     await expect(page.locator(".taste-score strong")).toHaveText(score);
@@ -128,6 +172,15 @@ test.describe("Совпадения", () => {
     await page.getByRole("button", { name: "Сравнить · 2" }).click();
     await expect(page).toHaveURL(/with=dasha,sasha&view=taste/);
     await page.reload();
+    await expect(page.locator(".taste-ranking a")).toHaveCount(2);
+    await expect(page.locator(".taste-radar")).toHaveCount(1);
+    await expect(
+      page.locator(".taste-radar polygon[stroke-width]"),
+    ).toHaveCount(3);
+    await page.getByRole("button", { name: "На графике · Саша" }).click();
+    await expect(page.locator(".taste-radar polygon[clip-path]")).toHaveCount(
+      1,
+    );
     await expect(page.locator(".taste-ranking a")).toHaveCount(2);
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.emulateMedia({ colorScheme: "light" });
@@ -320,6 +373,46 @@ test("taste compares distributions independently of song and artist overlap", ()
     expect(result.profiles[key].summary).toBeNull();
     expect(result.pairs.a[key]).toBeUndefined();
   }
+});
+
+test("taste average weights each other eligible playlist once", () => {
+  const list = (n: number, energy: number, tempo: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      a: "Artist",
+      n: "Track " + i,
+      features: {
+        energy,
+        tempo,
+        acousticness: 0,
+        valence: 0.5,
+        danceability: 0.4,
+        instrumentalness: 0,
+        speechiness: 0,
+      },
+    }));
+  const data = compareTaste(
+    new Map([
+      ["selected", list(6, 1, 180)],
+      ["short", list(5, 0, 80)],
+      ["long", list(100, 0.5, 140)],
+      ["insufficient", list(2, 1, 200)],
+    ]),
+  );
+  const average = averageTaste(data, "selected");
+  expect(average).toMatchObject({
+    count: 2,
+    values: { energy: 0.25, tempo: 110 },
+  });
+  expect(average?.diversity).toBeCloseTo(0);
+  expect(averageTaste(data, "long")?.values.energy).toBe(0.5);
+  expect(averageTaste(data, "insufficient")).toBeNull();
+  expect(
+    averageTaste(
+      { ...data, profiles: { selected: data.profiles.selected } },
+      "selected",
+    ),
+  ).toBeNull();
 });
 
 test("audio features require valid measurements and unambiguous recordings", () => {

@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Info } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Info } from "lucide-react";
 import { api } from "../lib/api";
 import {
+  averageTaste,
   dimensions,
   weights,
   scale,
   type Features,
+  type Profile,
   type TasteData,
   type Dimension,
 } from "../lib/taste";
@@ -45,140 +47,274 @@ export function TasteStatus({ query }: { query: ReturnType<typeof useTaste> }) {
 }
 
 const labels: Record<Dimension, string> = {
-  energy: "Энергия",
-  valence: "Позитивность",
-  danceability: "Танцевальность",
+  energy: "Энергичность",
+  valence: "Настроение",
+  danceability: "Ритмичность",
   acousticness: "Акустика",
   tempo: "Темп",
   instrumentalness: "Без вокала",
   speechiness: "Речь",
 };
-const format = (k: Dimension, value: number) =>
-  k === "tempo" ? Math.round(value) + " BPM" : percent(Math.round(100 * value));
-function Radar({ series }: { series: Features[] }) {
+function format(k: Dimension, value: number) {
+  // Averaging many tracks can put a half point just below its rounding boundary.
+  const units = k === "tempo" ? value : 100 * value;
+  const rounded = Math.round(Number(units.toFixed(10)));
+  return k === "tempo" ? rounded + " BPM" : percent(rounded);
+}
+// Anchor long labels inside the viewBox, outside the outermost grid line.
+const labelPositions: Record<Dimension, [number, number]> = {
+  energy: [0, -134],
+  valence: [111, -89],
+  danceability: [128, 75],
+  acousticness: [62, 131],
+  tempo: [-62, 131],
+  instrumentalness: [-128, 75],
+  speechiness: [-111, -89],
+};
+const radius = 118;
+// Spread the first few colours apart from each other and the purple/teal pair.
+const extraHues = [30, 245, 85, 345, 135, 305, 55, 210, 5, 110, 265];
+type Series = {
+  i: number | "average";
+  owner: string;
+  color: string;
+  summary: Pick<NonNullable<Profile["summary"]>, "values" | "diversity">;
+};
+
+function Radar({ series }: { series: Series[] }) {
+  const clipId = useId();
   function point(i: number, r: number) {
     const angle = (2 * Math.PI * i) / dimensions.length;
     return [Math.sin(angle) * r, -Math.cos(angle) * r];
   }
-  function polygon(values?: Features, radius = 96) {
+  function polygon(values?: Features, size = radius) {
     return dimensions
       .map((k, i) =>
-        point(i, values ? scale(k, values[k]) * radius : radius).join(","),
+        point(i, values ? scale(k, values[k]) * size : size).join(","),
       )
       .join(" ");
   }
+  const shapes = series.map((s) => polygon(s.summary.values));
+  const pair = series.length === 2;
   return (
-    <svg className="taste-radar" viewBox="-178 -126 356 246" aria-hidden="true">
+    <svg className="taste-radar" viewBox="-180 -155 360 300" aria-hidden="true">
       {[1, 0.75, 0.5, 0.25].map((r) => (
         <polygon
           key={r}
-          points={polygon(undefined, r * 96)}
+          points={polygon(undefined, r * radius)}
           stroke="var(--line)"
           fill="none"
         />
       ))}
       {dimensions.map((k, i) => {
-        const [x, y] = point(i, 96),
-          [tx, ty] = point(i, 110);
+        const [x, y] = point(i, radius),
+          [tx, ty] = labelPositions[k];
         return (
           <g key={k}>
             <line x1={0} y1={0} x2={x} y2={y} stroke="var(--line)" />
-            <text
-              x={tx}
-              y={ty + 4}
-              textAnchor={tx > 40 ? "start" : tx < -40 ? "end" : "middle"}
-            >
-              {k === "danceability" ? "Танцы" : labels[k]}
+            <text x={tx} y={ty} textAnchor="middle">
+              {labels[k]}
             </text>
           </g>
         );
       })}
-      {series.map((values, j) => (
-        <g key={j} className={"tone-" + j} fill="currentColor">
+      {pair && (
+        <>
+          <clipPath id={clipId}>
+            <polygon points={shapes[0]} />
+          </clipPath>
           <polygon
-            points={polygon(values)}
-            fillOpacity=".16"
-            stroke="currentColor"
-            strokeWidth={2.5}
-            strokeLinejoin="round"
-            strokeDasharray={j ? "5 3" : undefined}
+            points={shapes[1]}
+            clipPath={"url(#" + clipId + ")"}
+            fill="var(--accent)"
+            fillOpacity=".25"
           />
-          {dimensions.map((k, i) => {
-            const [x, y] = point(i, scale(k, values[k]) * 96);
-            return <circle key={k} cx={x} cy={y} r={3.6} />;
-          })}
+        </>
+      )}
+      {series.map(({ i: id, summary, color }, j) => (
+        <g key={id} style={{ color }} fill="currentColor">
+          <polygon
+            points={shapes[j]}
+            fillOpacity={series.length > 2 ? 0.05 : 0.15}
+            stroke="currentColor"
+            strokeWidth={series.length > 2 ? 2 : 2.8}
+            strokeLinejoin="round"
+            strokeDasharray={j === 1 ? "6 4" : undefined}
+          />
+          {series.length <= 2 &&
+            dimensions.map((k, i) => {
+              const [x, y] = point(i, scale(k, summary.values[k]) * radius);
+              return j === 0 ? (
+                <circle key={k} cx={x} cy={y} r={3.6} />
+              ) : (
+                <circle
+                  key={k}
+                  cx={x}
+                  cy={y}
+                  r={4.6}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                />
+              );
+            })}
         </g>
       ))}
     </svg>
   );
 }
+
+function Measures({ series }: { series: Series[] }) {
+  const group = series.length > 2;
+  return (
+    <div className={"taste-measures" + (group ? " taste-table" : "")}>
+      {group && (
+        <div>
+          <span />
+          {series.map((s) => (
+            <b
+              key={s.i}
+              title={s.owner}
+              className="truncate"
+              style={{ color: s.color }}
+            >
+              {s.owner}
+            </b>
+          ))}
+        </div>
+      )}
+      {dimensions.map((k) => (
+        <div key={k}>
+          <span>{labels[k]}</span>
+          {!group && (
+            <div className="taste-bars">
+              {series.map(({ i, summary, color }) => (
+                <span key={i} className="m-bar" style={{ color }}>
+                  <i
+                    style={{ width: scale(k, summary.values[k]) * 100 + "%" }}
+                  />
+                </span>
+              ))}
+            </div>
+          )}
+          {series.map(({ i, summary, color, owner }) => (
+            <b key={i} style={{ color }}>
+              <span className="sr-only">{owner} </span>
+              {format(k, summary.values[k])}
+            </b>
+          ))}
+        </div>
+      ))}
+      <div className="taste-spread">
+        <span>Разнообразие</span>
+        {!group && <span className="flex-1" />}
+        {series.map(({ i, summary, color, owner }) => (
+          <b key={i} style={{ color }}>
+            <span className="sr-only">{owner} </span>
+            {percent(summary.diversity)}
+          </b>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Breakdown({ ids, data }: { ids: number[]; data: TasteData }) {
   const { playlists: p } = useLibrary();
-  const profiles = ids.map((i) => data.profiles[p[i].id]);
-  const summaries = profiles.flatMap((x) => (x?.summary ? [x.summary] : []));
+  const [hidden, setHidden] = useState<Series["i"][]>([]);
+  const average = ids.length === 1 ? averageTaste(data, p[ids[0]].id) : null;
+  const items: (Omit<Series, "summary"> & {
+    summary: Series["summary"] | null;
+    detail: string;
+  })[] = ids.map((i, j) => {
+    const profile = data.profiles[p[i].id];
+    return {
+      i,
+      owner: p[i].owner,
+      summary: profile?.summary ?? null,
+      detail: profile
+        ? profile.covered +
+          " из " +
+          noun(profile.total, "композиции", "композиций", "композиций")
+        : "Нет данных",
+      color:
+        j === 0
+          ? "var(--accent)"
+          : j === 1
+            ? "var(--taste-second)"
+            : `oklch(var(--taste-lightness) 0.16 ${extraHues[(j - 2) % extraHues.length]})`,
+    };
+  });
+  if (average)
+    items.push({
+      i: "average",
+      owner: "Среднее по остальным",
+      detail: noun(average.count, "плейлист", "плейлиста", "плейлистов"),
+      summary: average,
+      color: "var(--taste-second)",
+    });
+  const series = items.flatMap(({ i, owner, summary, color }) =>
+    summary && !hidden.includes(i) ? [{ i, owner, color, summary }] : [],
+  );
+  const missing = items.some((item) => !item.summary);
   return (
     <>
       <div className="taste-key">
-        {ids.map((i, j) => (
-          <Link
-            className={"tone-" + j}
-            key={i}
-            href={"/matches/" + p[i].slug + "?view=taste"}
-          >
-            <b>{p[i].owner}</b>
-            <span>
-              {profiles[j]
-                ? profiles[j].covered +
-                  " из " +
-                  noun(
-                    profiles[j].total,
-                    "композиции",
-                    "композиций",
-                    "композиций",
-                  )
-                : "Нет данных"}
-            </span>
-          </Link>
-        ))}
+        {items.map(({ i, summary, owner, color, detail }) => {
+          const visible = !hidden.includes(i);
+          const index = series.findIndex((s) => s.i === i);
+          const line = index === 1 ? "dashed" : "solid";
+          const label = (
+            <>
+              <b>{owner}</b>
+              <span>{detail}</span>
+            </>
+          );
+          return (
+            <div key={i} style={{ color }}>
+              {items.length > 1 && summary && (
+                <button
+                  aria-label={"На графике · " + owner}
+                  aria-pressed={visible}
+                  disabled={visible && series.length === 1}
+                  onClick={() =>
+                    setHidden(
+                      visible ? [...hidden, i] : hidden.filter((n) => n !== i),
+                    )
+                  }
+                >
+                  {visible ? <Eye size={16} /> : <EyeOff size={16} />}
+                </button>
+              )}
+              {i === "average" ? (
+                <div data-line={line}>{label}</div>
+              ) : (
+                <Link
+                  href={"/matches/" + p[i].slug + "?view=taste"}
+                  data-line={line}
+                >
+                  {label}
+                </Link>
+              )}
+            </div>
+          );
+        })}
       </div>
-      {summaries.length !== ids.length ? (
+      {ids.length === 1 && !missing && !average && (
+        <p className="m-caption">
+          У остальных плейлистов пока недостаточно данных для сравнения.
+        </p>
+      )}
+      {missing && (
         <p className="m-caption">
           Недостаточно данных для сравнения. Нужны хотя бы пять композиций с
           характеристиками и не меньше половины плейлиста.
         </p>
-      ) : (
+      )}
+      {series.length > 0 && (
         <div className="taste-breakdown">
-          <Radar series={summaries.map((s) => s.values)} />
-          <div className="taste-measures">
-            {dimensions.map((k) => (
-              <div key={k}>
-                <span>{labels[k]}</span>
-                <div className="taste-bars">
-                  {summaries.map(({ values }, j) => (
-                    <span key={j} className={"m-bar tone-" + j}>
-                      <i style={{ width: scale(k, values[k]) * 100 + "%" }} />
-                    </span>
-                  ))}
-                </div>
-                {summaries.map(({ values }, j) => (
-                  <b key={j} className={"tone-" + j}>
-                    <span className="sr-only">{p[ids[j]].owner} </span>
-                    {format(k, values[k])}
-                  </b>
-                ))}
-              </div>
-            ))}
-            <div className="taste-spread">
-              <span>Разнообразие</span>
-              <span className="flex-1" />
-              {summaries.map((s, j) => (
-                <b key={j} className={"tone-" + j}>
-                  <span className="sr-only">{p[ids[j]].owner} </span>
-                  {percent(s.diversity)}
-                </b>
-              ))}
-            </div>
-          </div>
+          <Radar series={series} />
+          <Measures series={series} />
         </div>
       )}
     </>
@@ -294,7 +430,7 @@ function TasteMap({ data, ids }: { data: TasteData; ids: number[] }) {
             {p[current.i].owner} · {p[current.i].title}
           </b>
           <small>
-            Энергия {format("energy", current.y)} · Позитивность{" "}
+            {labels.energy} {format("energy", current.y)} · {labels.valence}{" "}
             {format("valence", current.x)}
           </small>
         </div>
@@ -321,9 +457,22 @@ function Ranking({
   const rows = ids
     .map((i) => ({ i, score: data.pairs[p[a].id]?.[p[i].id]?.score }))
     .sort((x, y) => (y.score ?? -1) - (x.score ?? -1));
+  const scores = rows.flatMap(({ score }) =>
+    score === undefined ? [] : [score],
+  );
   return (
     <section>
       <h2>Совместимость вкусов</h2>
+      {!others.length && scores.length > 0 && (
+        <p className="m-caption">
+          Средняя совместимость с остальными —{" "}
+          <b>
+            {percent(
+              scores.reduce((sum, score) => sum + score, 0) / scores.length,
+            )}
+          </b>
+        </p>
+      )}
       <Tabs
         label="Вид сравнения"
         options={{ list: "Рейтинг", map: "Карта настроения" }}
@@ -420,9 +569,11 @@ export function Taste({ a, others }: { a: number; others: number[] }) {
         <TastePair a={a} b={others[0]} data={data} />
       ) : (
         <>
-          <h2>Музыкальный профиль</h2>
-          <Breakdown ids={[a]} data={data} />
-          <Highlights a={a} data={data} />
+          <h2>
+            {others.length ? "Сравнение профилей" : "Музыкальный профиль"}
+          </h2>
+          <Breakdown ids={[a, ...others]} data={data} />
+          {!others.length && <Highlights a={a} data={data} />}
           <Ranking data={data} a={a} others={others} />
           {!others.length && <Extremes data={data} />}
         </>
@@ -453,9 +604,22 @@ export function TasteNote() {
         .
       </p>
       <p>
+        Если выбраны «Все плейлисты», сравниваем основной плейлист со средним
+        профилем остальных. Каждый плейлист с данными имеет одинаковый вес. Для
+        темпа берём среднее медианных значений. Средняя совместимость — это
+        среднее оценок всех пар с основным плейлистом.
+      </p>
+      <p>
+        Энергичность отражает интенсивность звучания, настроение — насколько
+        радостно звучит музыка, а ритмичность — насколько легко двигаться в
+        такт.
+      </p>
+      <p>
         На графике показаны средние значения и медианный темп в ударах в минуту
-        (шкала от 50 до 210). Разнообразие показывает, насколько треки
-        отличаются от профиля. Типичный трек ближе всего к нему.
+        (шкала от 50 до 210). При сравнении двух профилей общая область выделена
+        цветом. Процент совместимости зависит от распределения характеристик по
+        трекам. Разнообразие показывает, насколько треки отличаются от профиля.
+        Типичный трек ближе всего к нему.
       </p>
       <p>
         Характеристики треков —{" "}
