@@ -1,16 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Eye, EyeOff, Info } from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
+import { ProfileChart } from "./profile-chart";
+import type { GenreData } from "../lib/genres";
 import { api } from "../lib/api";
 import {
   averageTaste,
   dimensions,
   weights,
   scale,
-  type Features,
-  type Profile,
   type TasteData,
   type Dimension,
 } from "../lib/taste";
@@ -29,7 +29,11 @@ export function useTaste(enabled = true) {
   });
 }
 
-export function TasteStatus({ query }: { query: ReturnType<typeof useTaste> }) {
+export function TasteStatus({
+  query,
+}: {
+  query: { isError: boolean; refetch: () => void };
+}) {
   if (query.isError)
     return (
       <p className="m-caption" role="alert">
@@ -71,253 +75,17 @@ const labelPositions: Record<Dimension, [number, number]> = {
   instrumentalness: [-128, 75],
   speechiness: [-111, -89],
 };
-const radius = 118;
-// Spread the first few colours apart from each other and the purple/teal pair.
-const extraHues = [30, 245, 85, 345, 135, 305, 55, 210, 5, 110, 265];
-type Series = {
-  i: number | "average";
-  owner: string;
-  color: string;
-  summary: Pick<NonNullable<Profile["summary"]>, "values" | "diversity">;
-};
-
-function Radar({ series }: { series: Series[] }) {
-  const clipId = useId();
-  function point(i: number, r: number) {
-    const angle = (2 * Math.PI * i) / dimensions.length;
-    return [Math.sin(angle) * r, -Math.cos(angle) * r];
-  }
-  function polygon(values?: Features, size = radius) {
-    return dimensions
-      .map((k, i) =>
-        point(i, values ? scale(k, values[k]) * size : size).join(","),
-      )
-      .join(" ");
-  }
-  const shapes = series.map((s) => polygon(s.summary.values));
-  const pair = series.length === 2;
-  return (
-    <svg className="taste-radar" viewBox="-180 -155 360 300" aria-hidden="true">
-      {[1, 0.75, 0.5, 0.25].map((r) => (
-        <polygon
-          key={r}
-          points={polygon(undefined, r * radius)}
-          stroke="var(--line)"
-          fill="none"
-        />
-      ))}
-      {dimensions.map((k, i) => {
-        const [x, y] = point(i, radius),
-          [tx, ty] = labelPositions[k];
-        return (
-          <g key={k}>
-            <line x1={0} y1={0} x2={x} y2={y} stroke="var(--line)" />
-            <text x={tx} y={ty} textAnchor="middle">
-              {labels[k]}
-            </text>
-          </g>
-        );
-      })}
-      {pair && (
-        <>
-          <clipPath id={clipId}>
-            <polygon points={shapes[0]} />
-          </clipPath>
-          <polygon
-            points={shapes[1]}
-            clipPath={"url(#" + clipId + ")"}
-            fill="var(--accent)"
-            fillOpacity=".25"
-          />
-        </>
-      )}
-      {series.map(({ i: id, summary, color }, j) => (
-        <g key={id} style={{ color }} fill="currentColor">
-          <polygon
-            points={shapes[j]}
-            fillOpacity={series.length > 2 ? 0.05 : 0.15}
-            stroke="currentColor"
-            strokeWidth={series.length > 2 ? 2 : 2.8}
-            strokeLinejoin="round"
-            strokeDasharray={j === 1 ? "6 4" : undefined}
-          />
-          {series.length <= 2 &&
-            dimensions.map((k, i) => {
-              const [x, y] = point(i, scale(k, summary.values[k]) * radius);
-              return j === 0 ? (
-                <circle key={k} cx={x} cy={y} r={3.6} />
-              ) : (
-                <circle
-                  key={k}
-                  cx={x}
-                  cy={y}
-                  r={4.6}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                />
-              );
-            })}
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function Measures({ series }: { series: Series[] }) {
-  const group = series.length > 2;
-  return (
-    <div className={"taste-measures" + (group ? " taste-table" : "")}>
-      {group && (
-        <div>
-          <span />
-          {series.map((s) => (
-            <b
-              key={s.i}
-              title={s.owner}
-              className="truncate"
-              style={{ color: s.color }}
-            >
-              {s.owner}
-            </b>
-          ))}
-        </div>
-      )}
-      {dimensions.map((k) => (
-        <div key={k}>
-          <span>{labels[k]}</span>
-          {!group && (
-            <div className="taste-bars">
-              {series.map(({ i, summary, color }) => (
-                <span key={i} className="m-bar" style={{ color }}>
-                  <i
-                    style={{ width: scale(k, summary.values[k]) * 100 + "%" }}
-                  />
-                </span>
-              ))}
-            </div>
-          )}
-          {series.map(({ i, summary, color, owner }) => (
-            <b key={i} style={{ color }}>
-              <span className="sr-only">{owner} </span>
-              {format(k, summary.values[k])}
-            </b>
-          ))}
-        </div>
-      ))}
-      <div className="taste-spread">
-        <span>Разнообразие</span>
-        {!group && <span className="flex-1" />}
-        {series.map(({ i, summary, color, owner }) => (
-          <b key={i} style={{ color }}>
-            <span className="sr-only">{owner} </span>
-            {percent(summary.diversity)}
-          </b>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Breakdown({ ids, data }: { ids: number[]; data: TasteData }) {
   const { playlists: p } = useLibrary();
-  const [hidden, setHidden] = useState<Series["i"][]>([]);
   const average = ids.length === 1 ? averageTaste(data, p[ids[0]].id) : null;
-  const items: (Omit<Series, "summary"> & {
-    summary: Series["summary"] | null;
-    detail: string;
-  })[] = ids.map((i, j) => {
-    const profile = data.profiles[p[i].id];
-    return {
-      i,
-      owner: p[i].owner,
-      summary: profile?.summary ?? null,
-      detail: profile
-        ? profile.covered +
-          " из " +
-          noun(profile.total, "композиции", "композиций", "композиций")
-        : "Нет данных",
-      color:
-        j === 0
-          ? "var(--accent)"
-          : j === 1
-            ? "var(--taste-second)"
-            : `oklch(var(--taste-lightness) 0.16 ${extraHues[(j - 2) % extraHues.length]})`,
-    };
-  });
-  if (average)
-    items.push({
-      i: "average",
-      owner: "Среднее по остальным",
-      detail: noun(average.count, "плейлист", "плейлиста", "плейлистов"),
-      summary: average,
-      color: "var(--taste-second)",
-    });
-  const series = items.flatMap(({ i, owner, summary, color }) =>
-    summary && !hidden.includes(i) ? [{ i, owner, color, summary }] : [],
-  );
-  const missing = items.some((item) => !item.summary);
   return (
-    <>
-      <div className="taste-key">
-        {items.map(({ i, summary, owner, color, detail }) => {
-          const visible = !hidden.includes(i);
-          const index = series.findIndex((s) => s.i === i);
-          const line = index === 1 ? "dashed" : "solid";
-          const label = (
-            <>
-              <b>{owner}</b>
-              <span>{detail}</span>
-            </>
-          );
-          return (
-            <div key={i} style={{ color }}>
-              {items.length > 1 && summary && (
-                <button
-                  aria-label={"На графике · " + owner}
-                  aria-pressed={visible}
-                  disabled={visible && series.length === 1}
-                  onClick={() =>
-                    setHidden(
-                      visible ? [...hidden, i] : hidden.filter((n) => n !== i),
-                    )
-                  }
-                >
-                  {visible ? <Eye size={16} /> : <EyeOff size={16} />}
-                </button>
-              )}
-              {i === "average" ? (
-                <div data-line={line}>{label}</div>
-              ) : (
-                <Link
-                  href={"/matches/" + p[i].slug + "?view=taste"}
-                  data-line={line}
-                >
-                  {label}
-                </Link>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {ids.length === 1 && !missing && !average && (
-        <p className="m-caption">
-          У остальных плейлистов пока недостаточно данных для сравнения.
-        </p>
-      )}
-      {missing && (
-        <p className="m-caption">
-          Недостаточно данных для сравнения. Нужны хотя бы пять композиций с
-          характеристиками и не меньше половины плейлиста.
-        </p>
-      )}
-      {series.length > 0 && (
-        <div className="taste-breakdown">
-          <Radar series={series} />
-          <Measures series={series} />
-        </div>
-      )}
-    </>
+    <ProfileChart
+      ids={ids}
+      view="taste"
+      profiles={data.profiles}
+      average={average}
+      axis={{ dimensions, labels, labelPositions, scale, format }}
+    />
   );
 }
 
@@ -440,15 +208,15 @@ function TasteMap({ data, ids }: { data: TasteData; ids: number[] }) {
   );
 }
 
-function Ranking({
+export function Ranking({
   data,
+  genre,
   a,
   others,
 }: {
-  data: TasteData;
   a: number;
   others: number[];
-}) {
+} & ({ genre: true; data: GenreData } | { genre?: false; data: TasteData })) {
   const { playlists: p, matches } = useLibrary();
   const [view, set] = useState<"list" | "map">("list");
   const ids = others.length
@@ -462,10 +230,13 @@ function Ranking({
   );
   return (
     <section>
-      <h2>Совместимость вкусов</h2>
+      <h2>{genre ? "Совпадение жанров" : "Совместимость вкусов"}</h2>
       {!others.length && scores.length > 0 && (
         <p className="m-caption">
-          Средняя совместимость с остальными —{" "}
+          {genre
+            ? "Среднее совпадение жанров"
+            : "Средняя совместимость с остальными"}{" "}
+          —{" "}
           <b>
             {percent(
               scores.reduce((sum, score) => sum + score, 0) / scores.length,
@@ -473,13 +244,15 @@ function Ranking({
           </b>
         </p>
       )}
-      <Tabs
-        label="Вид сравнения"
-        options={{ list: "Рейтинг", map: "Карта настроения" }}
-        value={view}
-        select={set}
-      />
-      {view === "map" ? (
+      {!genre && (
+        <Tabs
+          label="Вид сравнения"
+          options={{ list: "Рейтинг", map: "Карта настроения" }}
+          value={view}
+          select={set}
+        />
+      )}
+      {!genre && view === "map" ? (
         <TasteMap data={data} ids={[a, ...ids]} />
       ) : (
         <div className="taste-ranking">
@@ -489,7 +262,13 @@ function Ranking({
               <Link
                 className="m-rank"
                 key={i}
-                href={"/matches/" + p[a].slug + "/" + p[i].slug + "?view=taste"}
+                href={
+                  "/matches/" +
+                  p[a].slug +
+                  "/" +
+                  p[i].slug +
+                  (genre ? "?view=genres" : "?view=taste")
+                }
               >
                 <Art src={p[i].avatar ?? p[i].cover} />
                 <div className="min-w-0 flex-1">

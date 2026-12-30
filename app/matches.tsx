@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useLibrary } from "./collection";
 import { Taste, TasteNote, TasteStatus, useTaste } from "./taste";
+import { Genres, GenreNote, useGenres } from "./genres";
 import { Help } from "./activity";
 import { Art, Theme, trackCount, usePreference } from "./ui";
 import { artistsLabel, percent, noun } from "./shared";
@@ -58,8 +59,12 @@ function path(lists: Playlist[], a: number, others: number[] = []) {
         : "")
   );
 }
-function tastePath(base: string) {
-  return base + (base.includes("?") ? "&" : "?") + "view=taste";
+function useProfileView() {
+  const view = useSearchParams().get("view");
+  return view === "taste" || view === "genres" ? view : null;
+}
+function tastePath(base: string, view: "taste" | "genres" | null = "taste") {
+  return base + (base.includes("?") ? "&" : "?") + "view=" + (view ?? "taste");
 }
 function Pick({
   a,
@@ -72,7 +77,7 @@ function Pick({
 }) {
   const { playlists: p, people } = useLibrary();
   const router = useRouter();
-  const taste = useSearchParams().get("view") === "taste";
+  const taste = useProfileView();
   const [draft, choose] = useState(others),
     [q, search] = useState(""),
     [open, setOpen] = useState(false);
@@ -81,7 +86,7 @@ function Pick({
   function go(index: number, targets: number[]) {
     setOpen(false);
     const target = path(p, index, targets);
-    router.push(taste ? tastePath(target) : target, { scroll: false });
+    router.push(taste ? tastePath(target, taste) : target, { scroll: false });
   }
   return (
     <Dialog.Root
@@ -500,20 +505,21 @@ function Multi({ ids }: { ids: number[] }) {
 }
 function Matrix() {
   const { matches, playlists: p } = useLibrary();
-  const [metric, set] = useOption<Metric | "taste">("metric", [
+  const [metric, set] = useOption<Metric | "taste" | "genres">("metric", [
     "score",
     "artists",
     "songs",
     "taste",
+    "genres",
   ]);
   const [pair, inspect] = useState<Pair>(matches.pairs[0]);
-  const taste = metric === "taste";
-  const query = useTaste(taste);
-  const options = { ...metrics, taste: "Вкусы" };
+  const taste = metric === "taste" || metric === "genres";
+  const sound = useTaste(metric === "taste");
+  const genre = useGenres(metric === "genres");
+  const query = metric === "genres" ? genre : sound;
+  const options = { ...metrics, taste: "Вкусы", genres: "Жанры" };
   const amount = (r: Pair) =>
-    metric === "taste"
-      ? query.data?.pairs[p[r.a].id]?.[p[r.b].id]?.score
-      : r[metric];
+    taste ? query.data?.pairs[p[r.a].id]?.[p[r.b].id]?.score : r[metric];
   const scores = matches.pairs.map(amount).filter((n) => n !== undefined);
   const max = Math.max(0, ...scores);
   const min = taste ? Math.min(max, ...scores) : 0;
@@ -547,7 +553,7 @@ function Matrix() {
             className="inspect"
             href={
               taste
-                ? tastePath(path(p, pair.a, [pair.b]))
+                ? tastePath(path(p, pair.a, [pair.b]), metric)
                 : path(p, pair.a, [pair.b])
             }
           >
@@ -620,7 +626,7 @@ function Matrix() {
             ))}
             {taste || metric === "score" ? percent(max) : max}
           </div>
-          {taste && <TasteNote />}
+          {metric === "genres" ? <GenreNote /> : taste && <TasteNote />}
         </>
       )}
     </>
@@ -646,7 +652,8 @@ export default function Matches({
   useEffect(() => {
     if (a >= 0) save(parts[0]);
   }, [a]);
-  const taste = useSearchParams().get("view") === "taste" && a >= 0;
+  const view = useProfileView();
+  const taste = a >= 0 ? view : null;
   const active = overview ? 0 : matrix ? 3 : taste ? 2 : 1;
   const valid = a >= 0 && !others.includes(-1) && parts.length <= 2;
   const rankingUrl =
@@ -672,7 +679,7 @@ export default function Matches({
               [
                 "/matches",
                 taste ? current : rankingUrl,
-                tastePath(current),
+                tastePath(current, taste),
                 "/matches/matrix",
               ][i]
             }
@@ -695,7 +702,7 @@ export default function Matches({
                 title="Поменять местами"
                 href={
                   taste
-                    ? tastePath(path(p, others[0], [a]))
+                    ? tastePath(path(p, others[0], [a]), taste)
                     : path(p, others[0], [a])
                 }
               >
@@ -706,7 +713,27 @@ export default function Matches({
             )}
             <Pick a={a} others={others} />
           </div>
-          {taste ? (
+          {taste && (
+            <nav className="m-tabs" aria-label="Музыкальный профиль">
+              <Link
+                scroll={false}
+                aria-current={taste === "taste" ? "page" : undefined}
+                href={tastePath(current)}
+              >
+                Звучание
+              </Link>
+              <Link
+                scroll={false}
+                aria-current={taste === "genres" ? "page" : undefined}
+                href={tastePath(current, "genres")}
+              >
+                Жанры
+              </Link>
+            </nav>
+          )}
+          {taste === "genres" ? (
+            <Genres a={a} others={others} />
+          ) : taste ? (
             <Taste a={a} others={others} />
           ) : others.length === 0 ? (
             <Ranking a={a} />

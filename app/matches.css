@@ -241,6 +241,7 @@
   margin: 0;
 }
 .m-tabs button,
+.m-tabs a,
 .matches .chips a,
 .matches .chips b {
   background: var(--soft);
@@ -257,6 +258,7 @@
   place-items: center;
   color: var(--accent);
 }
+.m-tabs a[aria-current="page"],
 .m-tabs button[aria-pressed="true"] {
   color: var(--bg);
   background: var(--fg);
@@ -1324,5 +1326,41 @@
   }
   .m-title h1 {
     font-size: clamp(23px, 7vw, 27px);
+  }
+}
+
+.m-tabs a {
+  display: inline-flex;
+  align-items: center;
+}
+.genre-details select {
+  max-width: 100%;
+  color: var(--fg);
+  background: var(--soft);
+  padding: 10px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.genre-family {
+  border-bottom: 1px solid var(--line);
+}
+.genre-family summary {
+  padding: 13px 0;
+  cursor: pointer;
+  font-weight: 550;
+}
+.genre-tags {
+  width: 42%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .genre-family .m-row {
+    display: grid;
+    gap: 3px;
+  }
+  .genre-tags {
+    width: auto;
+    margin-left: 60px;
   }
 }

@@ -198,3 +198,11 @@ export const audioFeatures = pgTable("audio_features", {
   matchedBy: text().$type<"spotify" | "isrc">().notNull(),
   importedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });
+
+export const trackGenres = pgTable("track_genres", {
+  trackId: uuid()
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+  classification: jsonb().$type<import("../lib/genres").Classification>().notNull(),
+  importedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+});

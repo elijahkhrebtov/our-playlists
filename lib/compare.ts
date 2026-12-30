@@ -1,4 +1,11 @@
 import {
+  confidenceRank,
+  genres,
+  type GenreData,
+  type GenreTrack,
+  type GenreShare,
+} from "./genres";
+import {
   tasteProfile,
   tasteSimilarity,
   tastePicks,
@@ -131,6 +138,56 @@ export function compareTaste(lists: Map<string, TasteTrack[]>): TasteData {
       pairs[other][id] = { score, picks: tastePicks(previous, analysis) };
     }
     ready.set(id, analysis);
+  }
+  return { profiles, pairs };
+}
+
+export function compareGenres(lists: Map<string, GenreTrack[]>): GenreData {
+  const profiles: GenreData["profiles"] = {};
+  const pairs: GenreData["pairs"] = {};
+  for (const [id, tracks] of lists) {
+    const unique = new Map<string, GenreTrack>();
+    for (const track of tracks) {
+      const key = songKey(track);
+      const current = unique.get(key)?.classification;
+      if (
+        !current ||
+        (track.classification &&
+          confidenceRank[track.classification.confidence] >
+            confidenceRank[current.confidence])
+      ) {
+        unique.set(key, track);
+      }
+    }
+    const songs = [...unique.values()].flatMap(({ id, classification }) =>
+      classification?.tags.length ? [{ id, classification }] : [],
+    );
+    const covered = songs.length;
+    const total = unique.size;
+    const shares =
+      covered >= 5 && covered * 2 >= total
+        ? (Object.fromEntries(genres.map((g) => [g, 0])) as GenreShare)
+        : null;
+    if (shares) {
+      for (const { classification } of songs) {
+        const families = new Set(classification.tags.map((t) => t.genre));
+        for (const g of families) shares[g] += 1 / (covered * families.size);
+      }
+    }
+    profiles[id] = { total, covered, shares, songs };
+    pairs[id] = {};
+    if (!shares) continue;
+    for (const [other, profile] of Object.entries(profiles)) {
+      const values = profile.shares;
+      if (other === id || !values) continue;
+      const overlap = genres.reduce(
+        (sum, g) => sum + Math.min(values[g], shares[g]),
+        0,
+      );
+      pairs[id][other] = pairs[other][id] = {
+        score: Math.round(1000 * overlap) / 10,
+      };
+    }
   }
   return { profiles, pairs };
 }

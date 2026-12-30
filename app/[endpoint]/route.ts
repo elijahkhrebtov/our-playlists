@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import "server-only";
 import { collection } from "../../db/collection";
 import { taste } from "../../db/taste";
+import { genreProfiles } from "../../db/genres";
 import { db } from "../../db";
 import { sources, tracks } from "../../db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -57,6 +58,7 @@ export async function GET(
       return json(endpoint === "state" ? data.people : data);
     }
     if (endpoint === "taste") return json(await taste());
+    if (endpoint === "genres") return json(await genreProfiles());
     if (endpoint === "file" && path) return await audio(req, path);
     if (endpoint === "catalog") {
       const ids = [...new Set(q.split(","))];

@@ -69,8 +69,62 @@ export type Playlist = {
   telegram: string | null;
 };
 export type CollectionData = {
-  trackIds: Record<string,string>;
+  trackIds: Record<string, string>;
   playlists: Playlist[];
   people: Member[];
   metadata: Record<string, Meta>;
 };
+
+// Alternate credits seen on the same ISRC across catalogues. Keep these
+// separate from band() so provider spellings never affect playlist overlap.
+const catalogueAliases = new Map(
+  [
+    ["Alexander Bashlachev", "Александр Башлачев"],
+    ["Animal Jazz", "Animal ДжаZ"],
+    ["Aquarium", "Аквариум"],
+    ["Aria", "Ария"],
+    ["Auktyon", "Аукцыон"],
+    ["Bianka", "Бьянка"],
+    ["Boombox", "Бумбокс"],
+    ["Boris Grebenshikov", "Борис Гребенщиков"],
+    ["Chaif", "Чайф"],
+    ["Dolphin", "Дельфин"],
+    ["Electroforez", "Электрофорез"],
+    ["Epidemia", "Эпидемия"],
+    ["Haruka Tomatsu", "戸松遥"],
+    ["Hikaru Utada", "宇多田ヒカル"],
+    ["Home Made Kazoku", "HOME MADE 家族"],
+    ["Irina Muravyova", "Ирина Муравьева"],
+    ["JONGHYUN", "종현"],
+    ["Jeff Chang", "張信哲"],
+    ["Julia Parshoota", "Юля Паршута"],
+    ["Kenshi Yonezu", "米津玄師"],
+    ["Keiichi Okabe", "岡部啓一"],
+    ["Leonid Fyodorov", "Леонид Федоров"],
+    ["Moralny Kodex", "Моральный кодекс"],
+    ["Naadia", "Наадя"],
+    ["Neschastny Sluchai", "Несчастный случай"],
+    ["Nikolai Noskov", "Николай Носков"],
+    ["Nochnye Snaipery", "Ночные Снайперы"],
+    ["Odyn v Kanoe", "Один в каное"],
+    ["Okean Elzy", "Океан Ельзи"],
+    ["Operation Plasticine", "Операция Пластилин"],
+    ["Peter Nalitch", "Пётр Налич"],
+    ["Psychea", "Психея"],
+    ["Svidaniye", "Свидание"],
+    ["Takeharu Ishimoto", "石元 丈晴"],
+    ["Valery Meladze", "Валерий Меладзе"],
+    ["Vopli Vidopliassova", "Воплі Відоплясова"],
+    ["Vladimir Vysotsky", "Владимир Высоцкий"],
+    ["Разбiтае Сэрца Пацана", "Разбітае Сэрца Пацана"],
+  ].map(([a, b]) => [band(a), band(b)]),
+);
+export function catalogueKey({ a, n }: Song) {
+  const credit = band(a);
+  const title = n
+    .replace(/\s[-–—]\s(\d+ )?(original|re-master).*$/i, "")
+    .replace(/\sfeat\..*$/i, "");
+  return (
+    (catalogueAliases.get(credit) ?? credit) + songKey({ a: "", n: title })
+  );
+}
