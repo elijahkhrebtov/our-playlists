@@ -75,3 +75,15 @@ Preview with `node scripts/announce.mjs` and run the offline tests with `node --
 Use the bot's API token (`TG_API_TOKEN`) and the negative group ID (`TG_CHAT_ID`) in the ignored root `.env`. For a forum topic, also set `TG_THREAD_ID`. Run `node --env-file=.env scripts/announce.mjs --check` to verify the target without sending anything. No webhook or command handler is required. An explicit local `--send` sends to that group every time and bypasses the workflow's duplicate check.
 
 For GitHub Actions, configure the same values as Actions secrets. Run **Telegram announcements** on main without the publish option to preview. Publishing requires a successful Vercel status on the current main commit. After validating the destination, set the Actions variable `TG_AUTO_ANNOUNCE=true` to enable automatic posts. The workflow records delivery on the most recent commit that changed `CHANGELOG.md`. Any edit to that file makes the top entry eligible again. After an interrupted or failed send, check the chat before manually retrying with the publish option.
+
+## Тексты
+
+Вкладка «Совпадения → Тексты» показывает топ-10 слов плейлиста и пересечения с остальными (`/matches/ilya?view=words`), пару (`/matches/ilya/dasha?view=words`) или группу (`/matches/ilya?with=sasha,seva&view=words`). Под ними находится матрица всех слов из топов. Обработчик `/words` читает только Neon.
+
+После миграции и импорта коллекции запустите `npm run db:words`. Скрипт ищет тексты в [LRCLIB](https://lrclib.net/) по названию и исполнителю, по одному запросу в секунду. Первый запуск может занять больше получаса. Ответы сохраняются в игнорируемом каталоге `.lyrics-cache/` (путь задаёт `LYRICS_CACHE`), повторный запуск запрашивает только недостающие. Для проверки без записи в базу добавьте `-- --dry-run`, для пересчёта по кэшу без запросов — `-- --offline`. В таблицу `track_words` попадают только слова и их количество. Сами тексты защищены авторским правом, не добавляйте кэш в репозиторий.
+
+- Одинаковые строки внутри песни считаем один раз, поэтому повторы припева не влияют на счёт. Слово засчитываем один раз на строку. Версии одной композиции в плейлисте считаем как одну.
+- Служебные слова, междометия и самые общие глаголы пропускаем. Формы слова объединяем по упрощённым правилам. Списки и исключения для русского и английского находятся в `lib/lexicon.ts`, для японского, корейского и китайского — в `lib/cjk.ts`. После их изменения запустите `npm run db:words -- --offline`.
+- Японский и китайский текст делит на слова `Intl.Segmenter`. В японском берём слова с иероглифами и катаканой, у корейских слов отбрасываем частицы. Слова разных языков с одним значением не объединяем. Перевод рядом со словом берём из `lib/glosses.ts`. Если в топ попало слово без перевода, добавьте его туда.
+
+Топ строим при наличии слов хотя бы у пяти композиций и у 50% плейлиста.

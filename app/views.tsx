@@ -20,6 +20,7 @@ import {
   X,
   ListPlus,
   Music2,
+  WholeWord,
 } from "lucide-react";
 import { useLibrary, PlaylistItem } from "./collection";
 import {
@@ -292,6 +293,12 @@ export function PlaylistView() {
               href={"/matches/" + p.slug + "?view=taste"}
             >
               <ChartRadar size={16} /> Музыкальный профиль
+            </Link>
+            <Link
+              className="match-summary"
+              href={"/matches/" + p.slug + "?view=words"}
+            >
+              <WholeWord size={16} /> Топ слов
             </Link>
           </div>
           <div className="actions">

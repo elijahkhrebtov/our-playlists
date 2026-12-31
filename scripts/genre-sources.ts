@@ -8,6 +8,7 @@ import {
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
+import type { Lyrics } from "./lyrics";
 
 export type Lookup = {
   id: string;
@@ -63,14 +64,15 @@ export function cache(dir: string) {
     mb: (code: string) => read<Recording[]>("mb-" + code),
     dz: (code: string) => read<Album | null>("dz-" + code),
     apple: (id: string) => read<Song[]>("apple-" + id),
+    lyrics: (key: string) => read<Lyrics[]>("lrclib-" + key),
     save,
   };
 }
-type Cache = ReturnType<typeof cache>;
-async function request(url: string) {
+export type Cache = ReturnType<typeof cache>;
+export async function request(url: string) {
   const res = await fetch(url, {
     headers: {
-      "User-Agent": "OurPlaylists/1.0 (personal playlist genre lookup)",
+      "User-Agent": "OurPlaylists/1.0 (personal playlist lookup)",
     },
     signal: AbortSignal.timeout(25000),
   });
@@ -84,7 +86,7 @@ async function request(url: string) {
   return res.json();
 }
 
-function warn(source: string, error: unknown) {
+export function warn(source: string, error: unknown) {
   const reason =
     error instanceof z.ZodError
       ? "Формат ответа"

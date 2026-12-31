@@ -14,6 +14,7 @@ import {
 import { useLibrary } from "./collection";
 import { Taste, TasteNote, TasteStatus, useTaste } from "./taste";
 import { Genres, GenreNote, useGenres } from "./genres";
+import { Words } from "./words";
 import { Help } from "./activity";
 import { Art, Theme, trackCount, usePreference } from "./ui";
 import { artistsLabel, percent, noun } from "./shared";
@@ -61,10 +62,12 @@ function path(lists: Playlist[], a: number, others: number[] = []) {
 }
 function useProfileView() {
   const view = useSearchParams().get("view");
-  return view === "taste" || view === "genres" ? view : null;
+  return view === "taste" || view === "genres" || view === "words"
+    ? view
+    : null;
 }
-function tastePath(base: string, view: "taste" | "genres" | null = "taste") {
-  return base + (base.includes("?") ? "&" : "?") + "view=" + (view ?? "taste");
+function tastePath(base: string, view: "taste" | "genres" | "words" = "taste") {
+  return base + (base.includes("?") ? "&" : "?") + "view=" + view;
 }
 function Pick({
   a,
@@ -654,7 +657,8 @@ export default function Matches({
   }, [a]);
   const view = useProfileView();
   const taste = a >= 0 ? view : null;
-  const active = overview ? 0 : matrix ? 3 : taste ? 2 : 1;
+  const words = taste === "words";
+  const active = overview ? 0 : matrix ? 4 : words ? 3 : taste ? 2 : 1;
   const valid = a >= 0 && !others.includes(-1) && parts.length <= 2;
   const rankingUrl =
     "/matches/" +
@@ -671,7 +675,7 @@ export default function Matches({
         </div>
       </div>
       <nav className="m-nav" aria-label="Совпадения">
-        {["Обзор", "Сравнение", "Вкусы", "Матрица"].map((n, i) => (
+        {["Обзор", "Сравнение", "Вкусы", "Тексты", "Матрица"].map((n, i) => (
           <Link
             key={n}
             aria-current={active === i ? "page" : undefined}
@@ -679,7 +683,8 @@ export default function Matches({
               [
                 "/matches",
                 taste ? current : rankingUrl,
-                tastePath(current, taste),
+                tastePath(current, taste === "genres" ? taste : "taste"),
+                tastePath(current, "words"),
                 "/matches/matrix",
               ][i]
             }
@@ -713,7 +718,7 @@ export default function Matches({
             )}
             <Pick a={a} others={others} />
           </div>
-          {taste && (
+          {taste && !words && (
             <nav className="m-tabs" aria-label="Музыкальный профиль">
               <Link
                 scroll={false}
@@ -731,7 +736,9 @@ export default function Matches({
               </Link>
             </nav>
           )}
-          {taste === "genres" ? (
+          {words ? (
+            <Words a={a} others={others} />
+          ) : taste === "genres" ? (
             <Genres a={a} others={others} />
           ) : taste ? (
             <Taste a={a} others={others} />
