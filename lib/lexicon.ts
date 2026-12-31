@@ -2,6 +2,7 @@ import { hanKey, hanWord, koreanWord, splitHan } from "./cjk";
 import { glosses } from "./glosses";
 import { songKey } from "./music";
 import {
+  cloudSize,
   topSize,
   type WordCounts,
   type WordData,
@@ -294,23 +295,31 @@ export function compareWords(lists: Map<string, WordTrack[]>): WordData {
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"),
     )[0][0];
   const tops = new Map<string, number>();
+  const candidates = new Set<string>();
   for (const [id, lexicon] of lexicons) {
     const profile = profiles[id];
     if (profile.covered < 5 || profile.covered * 2 < profile.total) continue;
-    profile.top = [...lexicon]
-      .sort(
-        ([x, a], [y, b]) =>
-          b.count - a.count ||
-          b.songs.length - a.songs.length ||
-          x.localeCompare(y, "ru"),
-      )
-      .slice(0, topSize)
-      .map(([key, entry]) => {
-        tops.set(key, (tops.get(key) ?? 0) + 1);
-        return { word: label(key), ...entry };
-      });
+    const ranked = [...lexicon].sort(
+      ([x, a], [y, b]) =>
+        b.count - a.count ||
+        b.songs.length - a.songs.length ||
+        x.localeCompare(y, "ru"),
+    );
+    // Include common words even when a song repeats them on very few lines.
+    for (const [key] of [...ranked]
+      .sort((a, b) => b[1].songs.length - a[1].songs.length)
+      .slice(0, cloudSize))
+      candidates.add(key);
+    profile.top = ranked.slice(0, topSize).map(([key, entry]) => {
+      tops.set(key, (tops.get(key) ?? 0) + 1);
+      return { word: label(key), ...entry };
+    });
   }
-  const matrix = [...tops].map(([key, count]) => {
+  const matrix: WordData["matrix"] = [];
+  const cloud: WordData["cloud"] = [];
+  for (const key of tops.keys()) candidates.add(key);
+  for (const key of candidates) {
+    const count = tops.get(key);
     const counts: Record<string, number> = {};
     const songs: Record<string, string[]> = {};
     for (const [id, lexicon] of lexicons) {
@@ -320,16 +329,18 @@ export function compareWords(lists: Map<string, WordTrack[]>): WordData {
         songs[id] = entry.songs;
       }
     }
-    return { word: label(key), tops: count, counts, songs };
-  });
+    const word = label(key);
+    if (count) matrix.push({ word, tops: count, counts, songs });
+    else cloud.push({ word, songs });
+  }
   const sum = (counts: Record<string, number>) =>
     Object.values(counts).reduce((total, n) => total + n, 0);
   matrix.sort((a, b) => b.tops - a.tops || sum(b.counts) - sum(a.counts));
   const translated = Object.fromEntries(
-    [...tops.keys()].flatMap((key) => {
+    [...candidates].flatMap((key) => {
       const text = translations.get(key);
       return text ? [[label(key), text]] : [];
     }),
   );
-  return { profiles, matrix, glosses: translated };
+  return { profiles, matrix, cloud, glosses: translated };
 }

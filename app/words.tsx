@@ -15,6 +15,7 @@ import { PlayAll, Songs } from "./match-lists";
 import { noun } from "./shared";
 import { TasteStatus } from "./taste";
 import { Art } from "./ui";
+import { WordCloud } from "./word-cloud";
 
 function useWords() {
   return useQuery({
@@ -415,6 +416,9 @@ export function Words({ a, others }: { a: number; others: number[] }) {
     others.length === 1 && ids.every((i) => data.profiles[p[i].id]?.top);
   return (
     <div className="taste">
+      {(pair || (!others.length && data.profiles[p[a].id]?.top)) && (
+        <WordCloud key={ids.join(",")} ids={ids} data={data} />
+      )}
       {pair ? (
         <WordComparison ids={ids} data={data} />
       ) : (

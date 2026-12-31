@@ -1429,3 +1429,71 @@
 .word-bars .m-bar i {
   background: currentColor;
 }
+
+.word-cloud {
+  --cloud-0: #d13941;
+  --cloud-1: var(--accent);
+  --cloud-2: #137a54;
+  --cloud-3: #ac5900;
+  --cloud-4: #086d9c;
+  --cloud-5: #ad3776;
+  --cloud-6: #067776;
+  --cloud-7: #805638;
+  margin-bottom: 28px;
+}
+.dark .word-cloud {
+  --cloud-0: #ff787e;
+  --cloud-2: #70d79c;
+  --cloud-3: #ffc063;
+  --cloud-4: #70bdff;
+  --cloud-5: #ff91c8;
+  --cloud-6: #5cd4d4;
+  --cloud-7: #ddb695;
+}
+.cloud-heading, .cloud-key {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+}
+.cloud-heading h2 {
+  margin: 0;
+}
+.cloud-key {
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.cloud-key span::before {
+  content: "● ";
+}
+.word-cloud [data-tone="first"] {color:var(--accent)}
+.word-cloud [data-tone="second"] {color:var(--taste-second)}
+.cloud-plot {
+  visibility: hidden;
+  position: relative;
+  max-width: 900px;
+  margin: 18px auto;
+}
+.cloud-plot button {
+  position:absolute;
+  line-height: 1;
+  letter-spacing: -.035em;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  white-space: nowrap;
+}
+.cloud-plot button:hover, .cloud-plot button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: .1em;
+}
+.cloud-sheet h2 {
+  margin-right: 36px;
+  overflow-wrap: anywhere;
+}
+.cloud-sheet summary {
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  font-weight: 550;
+}

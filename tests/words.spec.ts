@@ -246,6 +246,14 @@ test.describe("Тексты", () => {
       "aria-current",
       "page",
     );
+    const cloud = page.locator(".cloud-plot");
+    await expect(cloud.locator("button")).toHaveCount(2);
+    const lighthouse = cloud.getByRole("button", { name: "маяк" });
+    await lighthouse.click();
+    await expect(page.getByRole("dialog").locator(".m-song")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(lighthouse).toBeFocused();
+    await page.getByRole("button", { name: "Перемешать слова" }).click();
     await expect(page.locator(".word-stats details")).toHaveCount(2);
     await page
       .locator(".word-stats summary")
@@ -274,6 +282,19 @@ test.describe("Тексты", () => {
     await page.goBack();
     await page.locator(".word-ranking a").first().click();
     await expect(page).toHaveURL(/ilya\/dasha\?view=words$/);
+    await expect(cloud.locator("button")).toHaveCount(4);
+    await expect(cloud.getByText("ночь")).toHaveAttribute("data-tone", "even");
+    await expect(cloud.getByText("river")).toHaveAttribute(
+      "data-tone",
+      "second",
+    );
+    await cloud.getByText("river").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.locator("summary")).toHaveCount(2);
+    await expect(sheet.locator("summary").first()).toContainText("Илья · 0 из");
+    await sheet.locator("summary").last().click();
+    await expect(sheet.locator(".m-song").first()).toBeVisible();
+    await page.keyboard.press("Escape");
     const chart = page.locator(".word-comparison");
     await expect(chart.locator("summary")).toHaveCount(4);
     await expect(chart.locator(".gloss")).toHaveText(["любовь"]);
@@ -296,6 +317,7 @@ test.describe("Тексты", () => {
     ]);
     await page.goto("/matches/ilya?with=dasha,sasha&view=words");
     await expect(page.locator(".word-stats")).toHaveCount(3);
+    await expect(cloud).toHaveCount(0);
     await matrix.click();
     await expect(page).toHaveURL(/matrix\?metric=words&with=ilya,dasha,sasha$/);
     await page.reload();

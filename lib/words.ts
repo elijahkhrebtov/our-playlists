@@ -9,16 +9,18 @@ export type WordProfile = {
   covered: number;
   top: TopWord[] | null;
 };
+export type CloudWord = { word: string; songs: Record<string, string[]> };
+export const cloudSize = 110;
 export type WordData = {
+  // Extra words beyond the matrix, with song IDs for each playlist.
+  cloud: CloudWord[];
   profiles: Record<string, WordProfile>;
   // Every word that made at least one top, with its count in each playlist.
-  matrix: {
-    word: string;
+  matrix: (CloudWord & {
     tops: number;
     counts: Record<string, number>;
-    songs: Record<string, string[]>;
-  }[];
-  // Russian translations of the Korean, Japanese and Chinese words above.
+  })[];
+  // Russian translations of the Korean, Japanese and Chinese words in both views.
   glosses: Record<string, string>;
 };
 export const topSize = 10;
