@@ -66,7 +66,11 @@ The comparison index uses imported titles and primary artist credits, independen
 
 ## Telegram announcements
 
-Add a short Russian entry above the previous `##` heading in `CHANGELOG.md` for a user-facing release. Only the first entry is sent, with an «Открыть Фонотеку» button linking to the live app. Leave the file untouched for maintenance changes. Preview with `node scripts/announce.mjs` and run the offline tests with `node --test scripts/announce.test.mjs`.
+For a user-facing release, prepend one entry to `CHANGELOG.md` with a heading like `## 0.12.1 · Новые плейлисты`. Follow it with a Russian list using one relevant emoji as the bullet for each feature or fix. Leave a blank line before each item. Only the first entry is sent, with an «Открыть Фонотеку» button linking to the live app.
+
+Choose the version when writing the entry. Count the original «Личный профиль и приватность» announcement as 0.11.1. Each new feature announcement increments the minor number and resets the patch to 1. Small fixes alone bump the patch. Maintenance deployments without an announcement leave the changelog and version unchanged.
+
+Preview with `node scripts/announce.mjs` and run the offline tests with `node --test scripts/announce.test.mjs`.
 
 Use the bot's API token (`TG_API_TOKEN`) and the negative group ID (`TG_CHAT_ID`) in the ignored root `.env`. For a forum topic, also set `TG_THREAD_ID`. Run `node --env-file=.env scripts/announce.mjs --check` to verify the target without sending anything. No webhook or command handler is required. An explicit local `--send` sends to that group every time and bypasses the workflow's duplicate check.
 
