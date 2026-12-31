@@ -315,3 +315,59 @@ test("profile follows shared recordings to each playlist and only lists my activ
   await expect(page.locator("main")).toContainText("Войдите, чтобы увидеть");
   await expect(page.locator(".profile-items")).toHaveCount(0);
 });
+
+test("accent and New Year decorations persist across theme menus and expire independently", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.clock.setFixedTime(new Date("2026-12-31T12:00:00"));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.route("**/*", (r) =>
+    r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
+  );
+  await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
+  await useImportedProfiles(page);
+  await page.goto("/");
+  const html = page.locator("html");
+  const snow = page.locator(".snowfall");
+  const tree = page.locator(".new-year");
+  const menu = page.getByRole("button", { name: "Тема оформления" });
+  const decor = page.getByRole("menuitemcheckbox", {
+    name: "Новогодний декор",
+  });
+  await expect(html).toHaveAttribute("data-accent", "purple");
+  await expect(tree).toBeVisible();
+  await expect(snow).toBeVisible();
+  await expect(snow).toHaveCSS("pointer-events", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(snow).toBeHidden();
+  await expect(tree).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(4);
+  await page.getByRole("menuitemradio", { name: "Синий" }).click();
+  await expect(html).toHaveAttribute("data-accent", "blue");
+  await decor.click();
+  await expect(tree).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Тёмная" }).click();
+  await page.locator("aside .playlist-link").first().click();
+  await page.reload();
+  await expect(html).toHaveClass("dark");
+  await expect(page.locator(".primary").first()).toHaveCSS(
+    "background-color",
+    "rgb(25, 97, 203)",
+  );
+  await menu.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Синий" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(decor).toHaveAttribute("aria-checked", "false");
+  await decor.click();
+  await page.keyboard.press("Escape");
+  await page.clock.setFixedTime(new Date("2027-01-11T12:00:00"));
+  await page.reload();
+  await menu.click();
+  await expect(decor).toHaveCount(0);
+  await expect(snow).toHaveCount(0);
+  await expect(html).toHaveAttribute("data-accent", "blue");
+});

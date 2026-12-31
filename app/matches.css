@@ -106,7 +106,7 @@
 }
 .matches {
   padding-top: 36px;
-  --tone: #6943e7;
+  --tone: var(--comparison, #6943e7);
   font-variant-numeric: tabular-nums;
 }
 .m-title,
@@ -667,7 +667,7 @@
   margin-bottom: 26px;
 }
 .split-bar span:nth-child(1) {
-  background: #9e8be1;
+  background: color-mix(in srgb, var(--tone) 58%, white);
 }
 .split-bar span:nth-child(3) {
   background: #56bca9;
@@ -742,23 +742,23 @@
   color: var(--sub);
 }
 [data-level="1"] {
-  background: #eae4ff;
+  background: var(--heat-1, #eae4ff);
   color: #312455;
 }
 [data-level="2"] {
-  background: #d1c3ff;
+  background: var(--heat-2, #d1c3ff);
   color: #2b1d52;
 }
 [data-level="3"] {
-  background: #ad96fc;
+  background: var(--heat-3, #ad96fc);
   color: #21143f;
 }
 [data-level="4"] {
-  background: #7049de;
+  background: var(--heat-4, #7049de);
   color: white;
 }
 [data-level="5"] {
-  background: #4825b4;
+  background: var(--heat-5, #4825b4);
   color: white;
 }
 .heat button[aria-pressed="true"],

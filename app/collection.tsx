@@ -36,7 +36,15 @@ import {
   usePlaylistProgress,
   useActivity,
 } from "./activity";
-import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
+import {
+  Appearance,
+  BrandIcon,
+  Art,
+  Owner,
+  Theme,
+  trackCount,
+  usePreference,
+} from "./ui";
 
 type Library = CollectionData & {
   queue: ReturnType<typeof useQueue>;
@@ -54,7 +62,9 @@ export default function App({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <ActivityProvider>
-        <Shell>{children}</Shell>
+        <Appearance>
+          <Shell>{children}</Shell>
+        </Appearance>
       </ActivityProvider>
     </QueryClientProvider>
   );
@@ -229,7 +239,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <aside>
           <div className="brand">
             <Link href="/">
-              <img alt="" src="/icon.svg" width="36" height="36" />
+              <BrandIcon />
               Фонотека
             </Link>
             <Help />

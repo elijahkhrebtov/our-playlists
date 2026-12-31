@@ -1,8 +1,22 @@
 "use client";
-import { useState, useEffect, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, Sun, Moon, Monitor, Music2, ArrowUpRight } from "lucide-react";
+import {
+  Check,
+  Sun,
+  Moon,
+  Monitor,
+  Music2,
+  ArrowUpRight,
+  Snowflake,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import type { Playlist } from "../lib/music";
 export function usePreference<T>(name: string, initial: T) {
@@ -163,25 +177,187 @@ export function Popup({
     </Menu.Root>
   );
 }
+const accents = [
+  ["purple", "Фиолетовый"],
+  ["blue", "Синий"],
+  ["rose", "Малиновый"],
+  ["orange", "Оранжевый"],
+] as const;
+
+const AppearanceContext = createContext<{
+  accent: string;
+  setAccent: (color: string) => void;
+  season: boolean;
+  festive: boolean;
+  setFestive: (enabled: boolean) => void;
+} | null>(null);
+
+export function Appearance({ children }: { children: ReactNode }) {
+  const [color, setAccent] = usePreference("accent", "purple");
+  const accent = accents.some(([id]) => id === color) ? color : "purple";
+  const [festive, setFestive] = usePreference("newYear2027", true);
+  const [season, setSeason] = useState(false);
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent;
+  }, [accent]);
+  useEffect(() => {
+    // Use the listener's local date, including when the player stays open overnight.
+    const start = new Date(2026, 11, 20).getTime();
+    const end = new Date(2027, 0, 11).getTime();
+    let timer: number;
+    function update() {
+      const now = Date.now();
+      setSeason(now >= start && now < end);
+      if (now < end)
+        timer = window.setTimeout(
+          update,
+          Math.min(86400000, (now < start ? start : end) - now),
+        );
+    }
+    update();
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <AppearanceContext.Provider
+      value={{ accent, setAccent, season, festive, setFestive }}
+    >
+      {children}
+      {season && festive && (
+        <div aria-hidden="true" className="snowfall">
+          {Array.from({ length: 24 }, (_, i) => (
+            <span
+              key={i}
+              style={{
+                left: ((i * 37) % 100) + "%",
+                animationDuration: 10 + ((i * 7) % 9) + "s",
+                animationDelay: -((i * 5.3) % 13) + "s",
+              }}
+            >
+              {i % 3 === 0 ? <Snowflake size={12 + (i % 7)} /> : null}
+            </span>
+          ))}
+        </div>
+      )}
+    </AppearanceContext.Provider>
+  );
+}
+
+export function BrandIcon() {
+  const { season, festive } = useContext(AppearanceContext)!;
+  return (
+    <svg className="brand-icon" viewBox="0 0 48 48" aria-hidden="true">
+      <rect width="48" height="48" rx="14" fill="var(--solid)" />
+      <g fill="none" stroke="white" strokeLinecap="round" strokeWidth="3">
+        <circle cx="24" cy="24" r="15" />
+        <circle cx="24" cy="24" r="4" />
+        <path d="M14 24a10 10 0 0 1 10-10m10 10a10 10 0 0 1-10 10" />
+      </g>
+      {season && festive && (
+        <g className="new-year">
+          <path
+            d="M2 8Q5-2 16-2H32Q43-2 46 8Q40 6 36 9T26 8Q24 6 19 10T10 9Q8 6 2 8Z"
+            stroke="#aecde2"
+            strokeWidth="1.2"
+            fill="#f3fcff"
+          />
+          <path
+            d="M42 23L32 36H36L28 47Q42 52 56 47L48 36H52Z"
+            stroke="var(--side)"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            fill="#108359"
+          />
+          <path
+            d="M42 16L44 21L50 21L45 25L47 30L42 27L37 30L39 25L34 21L40 21Z"
+            fill="#ffbe36"
+          />
+          <circle cx="40" cy="34" r="2.1" fill="white" />
+          <circle cx="46" cy="40" r="2.5" fill="#ff7666" />
+          <circle cx="37" cy="44" r="2" fill="#ffd354" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export function Theme() {
   const { theme, setTheme } = useTheme();
+  const { accent, setAccent, season, festive, setFestive } =
+    useContext(AppearanceContext)!;
   return (
-    <Popup
-      label="Тема оформления"
-      className="icon theme"
-      options={[
-        ["system", "Системная", <Monitor key="s" />],
-        ["light", "Светлая", <Sun key="l" />],
-        ["dark", "Тёмная", <Moon key="d" />],
-      ].map(([id, text, icon]) => ({
-        text: String(text),
-        icon,
-        selected: theme === id,
-        action: () => setTheme(String(id)),
-      }))}
-    >
-      <Sun />
-      <Moon />
-    </Popup>
+    <Menu.Root>
+      <Menu.Trigger
+        className="icon theme"
+        title="Тема оформления"
+        aria-label="Тема оформления"
+      >
+        <Sun />
+        <Moon />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          className="popup appearance"
+          align="end"
+          sideOffset={6}
+          collisionPadding={10}
+        >
+          {(
+            [
+              ["system", "Системная", Monitor],
+              ["light", "Светлая", Sun],
+              ["dark", "Тёмная", Moon],
+            ] as const
+          ).map(([id, text, Icon]) => (
+            <Menu.Item key={id} onSelect={() => setTheme(id)}>
+              <Icon />
+              {text}
+              {theme === id && <Check className="ml-auto accent" />}
+            </Menu.Item>
+          ))}
+          <Menu.Separator />
+          <Menu.Label className="appearance-label">Цвет акцента</Menu.Label>
+          <Menu.RadioGroup
+            className="swatches"
+            value={accent}
+            onValueChange={setAccent}
+            aria-label="Цвет акцента"
+          >
+            {accents.map(([id, label]) => (
+              <Menu.RadioItem
+                key={id}
+                value={id}
+                data-accent={id}
+                title={label}
+                aria-label={label}
+                onSelect={(e) => e.preventDefault()}
+              >
+                <span>
+                  <Menu.ItemIndicator>
+                    <Check />
+                  </Menu.ItemIndicator>
+                </span>
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+          {season && (
+            <>
+              <Menu.Separator />
+              <Menu.CheckboxItem
+                checked={festive}
+                onCheckedChange={setFestive}
+                onSelect={(e) => e.preventDefault()}
+              >
+                <Snowflake />
+                Новогодний декор
+                <Menu.ItemIndicator className="ml-auto accent">
+                  <Check />
+                </Menu.ItemIndicator>
+              </Menu.CheckboxItem>
+            </>
+          )}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
