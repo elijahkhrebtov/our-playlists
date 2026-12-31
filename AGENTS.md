@@ -1,4 +1,4 @@
-# Наша сотня
+# Фонотека
 
 This guide applies to the whole repository. Keep the generated Next.js blocks below intact.
 
@@ -23,6 +23,14 @@ This guide applies to the whole repository. Keep the generated Next.js blocks be
 - For a fresh database, run `npm run db:migrate`, `npm run db:import`, then `npm run db:links`. See `README.md` for the behavior on an existing collection.
 - Keep Spotify lookups limited to known track IDs. Reuse the cache and persisted rate limits in `db/catalog.ts`. Keep browsing functional when Spotify is unavailable.
 - Use imported titles and artist credits for comparisons. Keep normalization in `lib/music.ts` and matching in `lib/compare.ts`. Count each composition and primary artist once per playlist. Preserve the distinction between symmetric Jaccard similarity and each playlist's directional overlap.
+
+## Changelog and Telegram announcements
+
+- When finishing a user-facing feature or significant fix, prepend one `##` entry to `CHANGELOG.md` in the same commit as the change. Combine related changes shipping together in the top entry. Leave the file untouched for internal changes.
+- Write a short Russian headline and plain-text paragraphs for listeners. Describe what changed and where to find it. The sender adds «Фонотека · » and publishes only the first entry. Keep the whole message within 4096 characters and omit private data and implementation details.
+- Preview with `node scripts/announce.mjs` and run `node --test scripts/announce.test.mjs`. Use `node --env-file=.env scripts/announce.mjs --check` to verify the local destination without posting.
+- Keep `TG_API_TOKEN`, `TG_CHAT_ID` and optional `TG_THREAD_ID` in the ignored local `.env` and GitHub Actions secrets. The Actions variable `TG_AUTO_ANNOUNCE=true` enables automatic posting after Vercel reports success for the current `main` commit.
+- After a release push, check the Telegram announcements workflow and the `telegram/announcement` status on the latest commit touching `CHANGELOG.md`. Editing an older entry can resend the top entry. Local `--send` bypasses duplicate protection. If delivery is uncertain, check the chat before retrying manually.
 
 ## Verification
 

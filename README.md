@@ -1,4 +1,4 @@
-# Наша сотня
+# Фонотека
 
 Playlist browser built with Next.js, TypeScript, TanStack Query, Tailwind, Drizzle and Neon PostgreSQL. Browsing and search require no visitor login.
 
@@ -63,3 +63,11 @@ The comparison index uses imported titles and primary artist credits, independen
 - Среди доступных результатов выше всего оцениваем совпадение записи MusicBrainz, затем песни iTunes, затем альбома Deezer. Это оценка способа сопоставления. Даже у точной записи жанры могут быть спорными. Исходные теги сохраняются в `track_genres`, правила их группировки находятся в `scripts/genre-match.ts`.
 
 Профиль строим при наличии жанров хотя бы у пяти композиций и у 50% плейлиста. Из повторов берём версию с наиболее надёжным источником. Каждая композиция даёт один голос, разделённый поровну между разными жанровыми группами. Неизвестные жанры исключаем из знаменателя. Оценка пары — сумма меньших долей по всем группам, от 0 до 100%. Каждый плейлист с профилем имеет одинаковый вес при расчёте среднего.
+
+## Telegram announcements
+
+Add a short Russian entry above the previous `##` heading in `CHANGELOG.md` for a user-facing release. Only the first entry is sent, as plain text. Leave the file untouched for maintenance changes. Preview with `node scripts/announce.mjs` and run the offline tests with `node --test scripts/announce.test.mjs`.
+
+Use the bot's API token (`TG_API_TOKEN`) and the negative group ID (`TG_CHAT_ID`) in the ignored root `.env`. For a forum topic, also set `TG_THREAD_ID`. Run `node --env-file=.env scripts/announce.mjs --check` to verify the target without sending anything. No webhook or command handler is required. An explicit local `--send` sends to that group every time and bypasses the workflow's duplicate check.
+
+For GitHub Actions, configure the same values as Actions secrets. Run **Telegram announcements** on main without the publish option to preview. Publishing requires a successful Vercel status on the current main commit. After validating the destination, set the Actions variable `TG_AUTO_ANNOUNCE=true` to enable automatic posts. The workflow records delivery on the most recent commit that changed `CHANGELOG.md`. Any edit to that file makes the top entry eligible again. After an interrupted or failed send, check the chat before manually retrying with the publish option.

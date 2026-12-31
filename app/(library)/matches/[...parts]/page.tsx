@@ -1,5 +1,5 @@
 import Matches from "../../../matches";
-export const metadata = { title: "Совпадения · Наша сотня" };
+export const metadata = { title: "Совпадения · Фонотека" };
 export default async function Page({
   params,
   searchParams,

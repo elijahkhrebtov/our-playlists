@@ -1,0 +1,80 @@
+name: Telegram announcements
+on:
+  status:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Опубликовать последнюю запись после проверки деплоя
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: telegram-announcements
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.TG_AUTO_ANNOUNCE == 'true' && github.event.context == 'Vercel' &&
+        github.event.state == 'success' && github.event.sha == github.sha))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Предпросмотр
+        run: |
+          node --test scripts/announce.test.mjs
+          node scripts/announce.mjs
+      - name: Проверить деплой и опубликовать один раз
+        if: github.event_name == 'status' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TG_API_TOKEN: ${{ secrets.TG_API_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          vercel=$(gh api "$repo/commits/$GITHUB_SHA/statuses?per_page=100" --paginate \
+            --jq '.[] | select(.context=="Vercel" and .creator.login=="vercel[bot]") | .state')
+          if [[ "${vercel%%$'\n'*}" != success ]]; then
+            echo "Нет успешного деплоя Vercel для этой версии"
+            exit 1
+          fi
+          revision=$(git log -1 --format=%H -- CHANGELOG.md)
+          context=telegram/announcement
+          markers=$(gh api "$repo/commits/$revision/statuses?per_page=100" --paginate \
+            --jq '.[] | select(.context=="telegram/announcement") | .state')
+          previous=${markers%%$'\n'*}
+          if [[ "$previous" == success ]]; then
+            echo "Объявление уже отправлено"
+            exit 0
+          fi
+          if [[ -n "$previous" && "${{ github.event_name }}" != workflow_dispatch ]]; then
+            echo "Сначала проверьте чат и результат предыдущей попытки"
+            exit 1
+          fi
+          mark() {
+            gh api --silent -X POST "$repo/statuses/$revision" -f context="$context" -f state="$1" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          }
+          mark pending
+          if node scripts/announce.mjs --send; then
+            mark success
+          else
+            mark failure
+            exit 1
+          fi

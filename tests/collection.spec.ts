@@ -22,6 +22,8 @@ test("guests can browse and sort but cannot edit", async ({
   );
   await useImportedProfiles(page);
   await page.goto("/");
+  await expect(page).toHaveTitle("Фонотека");
+  await expect(page.locator(".brand a")).toHaveText("Фонотека");
   await expect(page.locator("li")).toHaveCount(people[0].tracks.length);
   await expect(page.locator("li").first()).toContainText("Dark Horse");
   await expect(page.locator("aside .playlist-link")).toHaveCount(13);

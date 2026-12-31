@@ -230,7 +230,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <div className="brand">
             <Link href="/">
               <img alt="" src="/icon.svg" width="36" height="36" />
-              Наша сотня
+              Фонотека
             </Link>
             <Help />
             <Theme />

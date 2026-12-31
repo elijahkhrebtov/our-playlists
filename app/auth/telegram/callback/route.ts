@@ -17,7 +17,7 @@ function finish(success: boolean) {
   const response = new NextResponse(
     `<!doctype html><html lang="ru"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="color-scheme" content="light dark"><title>Наша сотня</title>
+    <meta name="color-scheme" content="light dark"><title>Фонотека</title>
     <p>${message}</p><a href="/">Вернуться к плейлистам</a>
     ${success ? '<script>if ("BroadcastChannel" in window) new BroadcastChannel("telegram").postMessage("login"); window.close()</script>' : ""}</html>`,
     {
