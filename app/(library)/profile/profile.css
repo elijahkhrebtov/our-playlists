@@ -201,25 +201,9 @@
   gap: 0 12px;
 }
 .activity-access small {
-  font-size: inherit;
-  min-height: 30px;
-  gap: 5px;
-}
-.activity-access .hidden-comment {
-  flex-basis: 100%;
-}
-.activity-access .audience {
-  margin-left: auto;
-}
-.activity-access small:not(.hidden-comment) {
   flex: 1;
   display: block;
-  align-content: center;
-}
-.activity-access small svg {
-  display: inline;
-  vertical-align: text-bottom;
-  margin-right: 4px;
+  font-size: inherit;
 }
 @media (min-width: 801px) {
   .profile-page {

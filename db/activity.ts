@@ -99,9 +99,15 @@ type Account = Awaited<ReturnType<typeof account>>;
 const likeOverride = sql<
   boolean | null
 >`case when ${trackPrivacy.hideLike} then false when ${trackPrivacy.showLike} then true end`;
-const commentOverride = sql<
+const trackCommentOverride = sql<
   boolean | null
 >`case when ${trackPrivacy.hideComments} then false when ${trackPrivacy.showComments} then true end`;
+const noteOverride = sql<
+  boolean | null
+>`case when ${comments.hidden} then false when ${comments.shown} then true end`;
+function noteVisibility(visibility: boolean | null) {
+  return { hidden: visibility === false, shown: visibility === true };
+}
 export async function activity(db: Database, me?: Account) {
   const mine = me ? eq(users.id, me.id) : sql`false`;
   const author = { ...profile, mine: sql<boolean>`${mine}`.as("mine") };
@@ -141,7 +147,9 @@ export async function activity(db: Database, me?: Account) {
         ...author,
         id: comments.id,
         body: comments.body,
-        hidden: comments.hidden,
+        visibility: sql<
+          boolean | null
+        >`case when ${mine} then ${noteOverride} end`,
         trackId: comments.trackId,
         playlistId: comments.playlistId,
       })
@@ -157,10 +165,7 @@ export async function activity(db: Database, me?: Account) {
       .where(
         or(
           mine,
-          and(
-            eq(comments.hidden, false),
-            sql`coalesce(${commentOverride}, ${users.publicComments})`,
-          ),
+          sql`coalesce(${noteOverride}, ${trackCommentOverride}, ${users.publicComments})`,
         ),
       )
       .orderBy(comments.createdAt),
@@ -169,7 +174,7 @@ export async function activity(db: Database, me?: Account) {
           .select({
             trackId: trackPrivacy.trackId,
             publicLikes: likeOverride,
-            publicComments: commentOverride,
+            publicComments: trackCommentOverride,
           })
           .from(trackPrivacy)
           .where(
@@ -217,13 +222,18 @@ export const command = z.discriminatedUnion("type", [
     target: z.enum(["track", "playlist"]),
     id: z.uuid(),
     body,
-    hidden: z.boolean(),
+    visibility: z.boolean().nullable(),
   }),
   z.object({
     type: z.literal("edit"),
     id: z.uuid(),
     body,
-    hidden: z.boolean(),
+    visibility: z.boolean().nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("commentPrivacy"),
+    id: z.uuid(),
+    visibility: z.boolean().nullable(),
   }),
   z.object({ type: z.literal("delete"), id: z.uuid() }),
 ]);
@@ -315,17 +325,21 @@ export async function change(db: Database, me: Account, c: Command) {
       await db.insert(comments).values({
         userId,
         body: c.body,
-        hidden: c.hidden,
+        ...noteVisibility(c.visibility),
         ...(c.target === "track" ? { trackId: c.id } : { playlistId: c.id }),
       });
       break;
     case "edit":
+    case "commentPrivacy":
     case "delete": {
       const own = and(eq(comments.id, c.id), eq(comments.userId, userId));
       const query =
         c.type === "delete"
           ? db.delete(comments)
-          : db.update(comments).set({ body: c.body, hidden: c.hidden });
+          : db.update(comments).set({
+              ...(c.type === "edit" && { body: c.body }),
+              ...(c.visibility !== undefined && noteVisibility(c.visibility)),
+            });
       return (await query.where(own).returning()).length === 1;
     }
   }

@@ -1,0 +1,2 @@
+ALTER TABLE "comments" ADD COLUMN "shown" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "comments" ADD CONSTRAINT "note_visibility" CHECK (not ("comments"."hidden" and "comments"."shown"));

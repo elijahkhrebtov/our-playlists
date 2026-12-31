@@ -9,9 +9,7 @@ import {
   ChevronRight,
   Check,
   CheckCheck,
-  Globe,
   Heart,
-  Lock,
   LogOut,
   MessageCircle,
   ShieldCheck,
@@ -21,6 +19,7 @@ import {
   Help,
   TelegramLogin,
   AudienceMenu,
+  CommentAudience,
   Panel,
   privacyLabels,
   useActivity,
@@ -43,14 +42,20 @@ function Exceptions({
   category: "publicLikes" | "publicComments";
   places: Places;
 }) {
-  const { exceptions, me } = useActivity();
+  const { exceptions, me, data } = useActivity();
+  const { playlists } = useLibrary();
+  const notes =
+    category === "publicComments"
+      ? (data?.notes.filter((n) => n.mine && n.visibility != null) ?? [])
+      : [];
   const rows = Array.from(exceptions.values()).filter(
     (x) => x[category] != null,
   );
-  const count = noun(rows.length, "исключение", "исключения", "исключений");
+  const total = rows.length + notes.length;
+  const count = noun(total, "исключение", "исключения", "исключений");
   return (
     <Dialog.Root>
-      {rows.length > 0 && (
+      {total > 0 && (
         <Dialog.Trigger
           className="exception-count"
           aria-label={privacyLabels[category] + " · " + count}
@@ -60,10 +65,11 @@ function Exceptions({
       )}
       <Panel title={privacyLabels[category] + " · Исключения"}>
         <p>
-          По умолчанию — {me?.[category] ? "все" : "только я"}. Выберите «По
-          умолчанию» у трека, чтобы убрать исключение.
+          В профиле выбрано «{me?.[category] ? "Все" : "Только я"}». Чтобы
+          убрать исключение, выберите «По умолчанию».
         </p>
-        {!rows.length && <p role="status">Исключений больше нет</p>}
+        {!total && <p role="status">Исключений больше нет</p>}
+        {rows.length > 0 && category === "publicComments" && <h3>Треки</h3>}
         {rows.map(({ trackId }) => {
           const track = places.get(trackId)?.[0]?.track;
           return (
@@ -73,6 +79,21 @@ function Exceptions({
                 <small>{track?.a}</small>
               </div>
               <AudienceMenu trackId={trackId} category={category} />
+            </div>
+          );
+        })}
+        {notes.length > 0 && <h3>Отдельные комментарии</h3>}
+        {notes.map((note) => {
+          const title = note.trackId
+            ? places.get(note.trackId)?.[0]?.track?.n
+            : playlists.find((p) => p.id === note.playlistId)?.title;
+          return (
+            <div className="exception-row" key={note.id}>
+              <div>
+                <b>{title}</b>
+                <small className="line-clamp-3">{note.body}</small>
+              </div>
+              <CommentAudience note={note} />
             </div>
           );
         })}
@@ -89,7 +110,7 @@ function Privacy({ places }: { places: Places }) {
       </h2>
       <p>
         Кто видит ваши действия по умолчанию? «Все» включает гостей. Исключения
-        для треков сохранятся при смене настроек.
+        для треков и отдельных комментариев сохранятся при смене настроек.
       </p>
       {(Object.keys(privacyLabels) as (keyof typeof privacyLabels)[]).map(
         (category) => (
@@ -159,7 +180,7 @@ function ActivityItem({
   trackId: string | null;
 }) {
   const category = note ? "publicComments" : "publicLikes";
-  const { visible, override } = useAudience(category, trackId);
+  const { override } = useAudience(category, trackId);
   const { playlist, track } = places[0] ?? {};
   function href(place: Destination) {
     return (
@@ -212,39 +233,24 @@ function ActivityItem({
           ))}
         </div>
       )}
-      <div className="activity-access">
-        {note?.hidden && (
-          <small className="hidden-comment">
-            <Lock size={14} />
-            Только я · комментарий скрыт отдельно
+      {note && (
+        <div className="activity-access">
+          <small>
+            Этот комментарий ·{" "}
+            {note.visibility == null ? "по умолчанию" : "исключение"}
           </small>
-        )}
-        {trackId ? (
-          <>
-            <small>
-              {note ? "Комментарии к треку" : "Лайк"} ·{" "}
-              {override === null ? "по умолчанию" : "исключение"}
-            </small>
-            <AudienceMenu trackId={trackId} category={category} />
-          </>
-        ) : (
-          !note?.hidden && (
-            <small>
-              {visible ? (
-                <>
-                  <Globe size={14} />
-                  Видно всем
-                </>
-              ) : (
-                <>
-                  <Lock size={14} />
-                  Только я
-                </>
-              )}
-            </small>
-          )
-        )}
-      </div>
+          <CommentAudience note={note} />
+        </div>
+      )}
+      {trackId && (
+        <div className="activity-access">
+          <small>
+            {note ? "Мои комментарии к треку" : "Лайк"} ·{" "}
+            {override === null ? "по умолчанию" : "исключение"}
+          </small>
+          <AudienceMenu trackId={trackId} category={category} />
+        </div>
+      )}
     </li>
   );
 }

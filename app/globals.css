@@ -1330,8 +1330,7 @@ footer.embedded:not(.expanded) .now:hover {
 .social-tools,
 .byline,
 .row-actions,
-.social-btn,
-.social label {
+.social-btn {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1408,14 +1407,13 @@ footer.embedded:not(.expanded) .now:hover {
   font-size: 16px;
   outline-color: var(--accent);
 }
-.social label {
-  min-height: 38px;
-  cursor: pointer;
+.byline .audience {
+  margin-left: auto;
 }
-.social input {
-  accent-color: var(--accent);
-  width: 18px;
-  height: 18px;
+.comment-choice {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--sub);
 }
 .row-actions {
   gap: 0;
@@ -1491,8 +1489,10 @@ footer.embedded:not(.expanded) .now:hover {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.exception-row small {
+.exception-row b {
   display: block;
+}
+.exception-row small {
   font-size: 13px;
   color: var(--sub);
 }

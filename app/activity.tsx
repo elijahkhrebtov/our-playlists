@@ -253,8 +253,12 @@ export function Help() {
           Для каждого трека можно выбрать, кто видит ваш лайк и ваши
           комментарии. «По умолчанию» следует настройкам профиля. «Только я» и
           «Все» сохранятся, даже если вы измените настройки профиля. Выбор
-          действует во всех плейлистах и для будущих комментариев. «Скрыть от
-          всех» всегда оставляет отдельный комментарий личным.
+          действует во всех плейлистах и для будущих комментариев.
+        </p>
+        <p>
+          У каждого комментария есть своё меню. «По умолчанию» берёт настройку
+          трека, а для комментария к плейлисту — настройку профиля. «Только я» и
+          «Все» меняют видимость только этого комментария.
         </p>
       </Panel>
     </Dialog.Root>
@@ -339,19 +343,101 @@ export function AudienceMenu({
       ? "Лайк на этот трек"
       : "Мои комментарии к треку"
     : privacyLabels[category] + " по умолчанию";
+  return (
+    <AudiencePicker
+      label={label}
+      fallback={trackId ? fallback : undefined}
+      selection={trackId ? override : visible}
+      hint={
+        trackId && category === "publicComments"
+          ? "Для всех моих комментариев к треку, включая будущие. Индивидуальные настройки сохранятся."
+          : undefined
+      }
+      onChange={(choice) => {
+        if (trackId)
+          action.mutate({
+            type: "trackPrivacy",
+            trackId,
+            key: category,
+            value: choice,
+          });
+        else if (choice !== null)
+          action.mutate({ type: "privacy", key: category, value: choice });
+      }}
+    />
+  );
+}
+
+type Note = Activity["notes"][number];
+type Selection = boolean | null;
+
+export function CommentAudience({ note }: { note: Note }) {
+  const { action } = useActivity();
+  return (
+    <CommentPicker
+      trackId={note.trackId}
+      selection={note.visibility ?? null}
+      onChange={(visibility) =>
+        action.mutate({ type: "commentPrivacy", id: note.id, visibility })
+      }
+    />
+  );
+}
+
+function CommentPicker({
+  trackId,
+  selection,
+  onChange,
+}: {
+  trackId: string | null;
+  selection: Selection;
+  onChange: (value: Selection) => void;
+}) {
+  const { visible } = useAudience("publicComments", trackId);
+  return (
+    <AudiencePicker
+      label="Этот комментарий"
+      selection={selection}
+      fallback={visible}
+      hint={
+        trackId
+          ? "По умолчанию действует настройка трека."
+          : "По умолчанию действует настройка профиля."
+      }
+      onChange={onChange}
+    />
+  );
+}
+
+function AudiencePicker({
+  label,
+  selection,
+  fallback,
+  hint,
+  onChange,
+}: {
+  label: string;
+  selection: Selection;
+  fallback?: boolean;
+  hint?: string;
+  onChange: (value: Selection) => void;
+}) {
+  const { action } = useActivity();
+  const visible = selection ?? fallback;
+  const canInherit = fallback !== undefined;
   const audience = visible ? "Все" : "Только я";
-  const value =
-    trackId && override === null ? "default" : visible ? "public" : "private";
+  const value = selection === null ? "default" : visible ? "public" : "private";
   return (
     <Menu.Root>
       <Menu.Trigger
         disabled={action.isPending}
         className="audience"
-        data-exception={override !== null || undefined}
+        type="button"
+        data-exception={(canInherit && selection !== null) || undefined}
         aria-label={[
           label,
           audience,
-          trackId && (override === null ? "По умолчанию" : "Исключение"),
+          canInherit && (selection === null ? "По умолчанию" : "Исключение"),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -372,22 +458,10 @@ export function AudienceMenu({
             value={value}
             onValueChange={(choice) => {
               if (choice === value || action.isPending) return;
-              if (trackId)
-                action.mutate({
-                  type: "trackPrivacy",
-                  trackId,
-                  key: category,
-                  value: choice === "default" ? null : choice === "public",
-                });
-              else
-                action.mutate({
-                  type: "privacy",
-                  key: category,
-                  value: choice === "public",
-                });
+              onChange(choice === "default" ? null : choice === "public");
             }}
           >
-            {trackId && (
+            {canInherit && (
               <Menu.RadioItem value="default">
                 <Settings2 /> По умолчанию ({fallback ? "все" : "только я"})
                 <Menu.ItemIndicator>
@@ -408,19 +482,13 @@ export function AudienceMenu({
               </Menu.ItemIndicator>
             </Menu.RadioItem>
           </Menu.RadioGroup>
-          {trackId && category === "publicComments" && (
-            <p>
-              Для всех моих комментариев к треку, включая будущие. Скрытые
-              отдельно останутся личными.
-            </p>
-          )}
+          {hint && <p>{hint}</p>}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
   );
 }
 
-type Note = Activity["notes"][number];
 function Editor({
   id,
   playlist,
@@ -433,13 +501,10 @@ function Editor({
   close?: () => void;
 }) {
   const { action } = useActivity();
-  const { visible: commentsPublic } = useAudience(
-    "publicComments",
-    playlist ? null : id,
-  );
   const [body, set] = useState(note?.body ?? "");
-  const [hidden, hide] = useState(note?.hidden ?? false);
-  const visible = commentsPublic && !hidden;
+  // Leave the stored audience untouched on a text-only edit.
+  const [choice, choose] = useState<Selection>();
+  const visibility = choice === undefined ? (note?.visibility ?? null) : choice;
   return (
     <form
       onSubmit={(e) => {
@@ -447,18 +512,18 @@ function Editor({
         if (!body.trim() || action.isPending) return;
         action.mutate(
           note
-            ? { type: "edit", id: note.id, body, hidden }
+            ? { type: "edit", id: note.id, body, visibility: choice }
             : {
                 type: "comment",
                 id,
                 target: playlist ? "playlist" : "track",
                 body,
-                hidden,
+                visibility,
               },
           {
             onSuccess: () => {
               set("");
-              hide(false);
+              choose(undefined);
               close?.();
             },
           },
@@ -473,16 +538,15 @@ function Editor({
         onChange={(e) => set(e.target.value)}
         disabled={action.isPending}
       />
-      <label>
-        <input
-          type="checkbox"
-          checked={hidden}
-          onChange={(e) => hide(e.target.checked)}
+      <div className="social-audience comment-choice">
+        Этот комментарий
+        <CommentPicker
+          trackId={playlist ? null : id}
+          selection={visibility}
+          onChange={choose}
         />
-        Скрыть от всех
-      </label>
+      </div>
       <div className="byline">
-        <small>{visible ? "Видно всем" : "Только вы"}</small>
         {close && (
           <button type="button" onClick={close}>
             Отмена
@@ -508,10 +572,6 @@ function Discussion({
   linked?: string;
 }) {
   const { me, marks, hearts, notes, action } = useActivity();
-  const { visible: commentsPublic } = useAudience(
-    "publicComments",
-    playlist ? null : id,
-  );
   const [editing, edit] = useState("");
   const mark = marks[id]?.find((x) => x.mine);
   const liked = !!hearts[id]?.some((x) => x.mine);
@@ -597,15 +657,7 @@ function Discussion({
           <div className="byline">
             <Avatar src={n.avatar} />
             <b>{n.name}</b>
-            {n.mine && (
-              <small>
-                {n.hidden || !commentsPublic ? (
-                  <Lock size={14} aria-label="Только вы" />
-                ) : (
-                  <Globe size={14} aria-label="Видно всем" />
-                )}
-              </small>
-            )}
+            {n.mine && editing !== n.id && <CommentAudience note={n} />}
           </div>
           {editing === n.id ? (
             <Editor

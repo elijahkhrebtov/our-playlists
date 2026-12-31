@@ -187,10 +187,12 @@ export const comments = pgTable(
     trackId: uuid().references(() => tracks.id),
     body: text().notNull(),
     hidden: boolean().notNull().default(false),
+    shown: boolean().notNull().default(false),
     createdAt: created(),
   },
   (t) => [
     check("one_target", sql`num_nonnulls(${t.trackId}, ${t.playlistId}) = 1`),
+    check("note_visibility", sql`not (${t.hidden} and ${t.shown})`),
     index().on(t.userId),
   ],
 );

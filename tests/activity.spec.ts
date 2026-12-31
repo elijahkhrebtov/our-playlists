@@ -64,7 +64,7 @@ test("Telegram links are stable and activity is private per category and author"
         target,
         id: target === "track" ? trackId : playlistId,
         body: "<b>text</b>",
-        hidden: target === "track",
+        visibility: target === "track" ? false : null,
       });
     const self = await activity(db, a);
     expect(self.marks.find((x) => x.trackId === trackId)?.viaPlaylist).toBe(
@@ -77,9 +77,14 @@ test("Telegram links are stable and activity is private per category and author"
       marks: [],
       notes: [],
     });
-    const id = self.notes.find((n) => n.hidden)!.id;
+    const id = self.notes.find((n) => n.visibility === false)!.id;
     expect(
-      await change(db, b, { type: "edit", id, body: "wrong", hidden: false }),
+      await change(db, b, {
+        type: "edit",
+        id,
+        body: "wrong",
+        visibility: null,
+      }),
     ).toBe(false);
     expect(await change(db, b, { type: "delete", id })).toBe(false);
     await change(db, a, { type: "privacy", key: "publicLikes", value: true });
@@ -100,7 +105,7 @@ test("Telegram links are stable and activity is private per category and author"
       type: "edit",
       id,
       body: "Исправлено",
-      hidden: false,
+      visibility: null,
     });
     expect((await activity(db)).notes).toHaveLength(2);
     const override = (
@@ -116,7 +121,7 @@ test("Telegram links are stable and activity is private per category and author"
       target: "track",
       id: trackId,
       body: "Ещё",
-      hidden: false,
+      visibility: null,
     });
     await change(db, a, { type: "like", trackId: other, value: true });
     await change(db, b, {
@@ -141,10 +146,40 @@ test("Telegram links are stable and activity is private per category and author"
     ]);
     expect(own.notes).toHaveLength(3);
     expect(own.hearts).toHaveLength(2);
+    const setNote = (id: string, visibility: boolean | null) =>
+      change(db, a, { type: "commentPrivacy", id, visibility });
+    expect(
+      await change(db, b, { type: "commentPrivacy", id, visibility: true }),
+    ).toBe(false);
+    await setNote(id, true);
+    // A public comment on a private track leaves the other comments private.
+    for (const viewer of [undefined, b]) {
+      const visible = (await activity(db, viewer)).notes;
+      expect(visible).toHaveLength(2);
+      expect(visible.find((n) => n.id === id)).toMatchObject({
+        visibility: null,
+        body: "Исправлено",
+      });
+      expect(visible.some((n) => n.playlistId === playlistId)).toBe(true);
+    }
+    expect(
+      (await activity(db, a)).notes.find((n) => n.id === id)?.visibility,
+    ).toBe(true);
+    await change(db, a, { type: "edit", id, body: "Обновлено" });
+    expect((await activity(db)).notes.find((n) => n.id === id)?.body).toBe(
+      "Обновлено",
+    );
+    await setNote(id, null);
+    expect((await activity(db)).notes).toMatchObject([{ playlistId }]);
     await override("publicLikes", null);
     expect((await activity(db)).hearts).toHaveLength(2);
     expect((await activity(db)).notes).toHaveLength(1);
-    await change(db, a, { type: "edit", id, body: "Личное", hidden: true });
+    await change(db, a, {
+      type: "edit",
+      id,
+      body: "Личное",
+      visibility: false,
+    });
     await override("publicComments", null);
     expect((await activity(db)).notes.map((n) => n.body)).toEqual([
       "<b>text</b>",
@@ -180,6 +215,11 @@ test("Telegram links are stable and activity is private per category and author"
     await override("publicComments", null);
     expect((await activity(db)).notes).toHaveLength(0);
     expect((await activity(db, a)).exceptions).toEqual([]);
+    const playlistNote = own.notes.find((n) => n.playlistId === playlistId)!;
+    await setNote(playlistNote.id, true);
+    expect((await activity(db)).notes).toMatchObject([{ playlistId }]);
+    await setNote(playlistNote.id, null);
+    expect((await activity(db)).notes).toHaveLength(0);
     await change(db, a, { type: "delete", id });
     await change(db, a, { type: "privacy", key: "publicListens", value: true });
     await change(db, a, { type: "bulk", playlistId, value: false });
@@ -306,10 +346,17 @@ test("profile defaults and exceptions, listening and plain text comments on mobi
     await dialog.getByText("Прослушано", { exact: true }).click();
     await dialog.getByText("Нравится", { exact: true }).click();
     await dialog.getByRole("textbox").fill("<i>Мой текст</i>");
-    await dialog.getByRole("checkbox").check();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    const editor = dialog.locator("form .audience");
+    await editor.click();
+    await expect(option("По умолчанию (все)")).toBeChecked();
+    await option("Только я").click();
     await dialog.getByText("Добавить").click();
     await expect(dialog.locator("article")).toContainText("<i>Мой текст</i>");
+    await expect(editor).toHaveText("Все");
+    expect((await activity(db)).notes).toHaveLength(0);
     await dialog.getByText("Изменить").click();
+    await expect(editor).toHaveText("Только я");
     await dialog.getByRole("textbox").fill("Другой текст");
     await dialog.getByText("Сохранить").click();
     await expect(dialog.locator("article")).toContainText("Другой текст");
@@ -356,10 +403,29 @@ test("profile defaults and exceptions, listening and plain text comments on mobi
     await expect(page.locator(".track[data-linked]")).toBeInViewport();
     await page.goBack();
     await page.getByRole("link", { name: "1 комментарий" }).click();
-    await expect(items).toContainText("комментарий скрыт отдельно");
-    await audience.click();
+    const itemNote = items.getByRole("button", { name: /Этот комментарий/ });
+    const itemTrack = items.getByRole("button", {
+      name: /Мои комментарии к треку/,
+    });
+    await expect(itemNote).toHaveText("Только я");
+    await itemTrack.click();
     await option("Только я").click();
-    await expect(audience).toHaveText("Только я");
+    await expect(itemTrack).toHaveText("Только я");
+    await itemNote.click();
+    await option("Все").click();
+    await expect(itemNote).toHaveText("Все");
+    expect((await activity(db)).notes).toMatchObject([
+      { body: "Другой текст" },
+    ]);
+    await defaults
+      .getByRole("button", { name: "Комментарии · 2 исключения" })
+      .click();
+    await expect(dialog).toContainText("Другой текст");
+    await dialog.getByRole("button", { name: /Этот комментарий/ }).click();
+    await option("По умолчанию (только я)").click();
+    await expect(dialog.locator(".exception-row")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(itemNote).toHaveText("Только я");
     await items.getByText("Другой текст").click();
     await expect(page).toHaveURL(/#comment-/);
     await expect(dialog.locator("article[data-linked]")).toBeInViewport();
@@ -371,12 +437,17 @@ test("profile defaults and exceptions, listening and plain text comments on mobi
       "Только я",
       "Только я",
     ]);
-    await dialog.locator(".audience").last().click();
+    const posted = dialog.locator("article .audience");
+    await posted.click();
+    await expect(option("По умолчанию (только я)")).toBeChecked();
+    await option("Только я").click();
+    await expect(posted).toHaveAttribute("data-exception", "true");
+    await dialog
+      .getByRole("button", { name: /Мои комментарии к треку/ })
+      .click();
     await option("По умолчанию (все)").click();
-    await expect(dialog.locator(".audience").last()).toHaveText("Все");
-    await expect(
-      dialog.locator("article").getByLabel("Только вы"),
-    ).toBeVisible();
+    await expect(editor).toHaveText("Все");
+    await expect(posted).toHaveText("Только я");
     expect((await activity(db)).notes).toHaveLength(0);
     page.once("dialog", (d) => d.accept());
     await dialog.getByText("Удалить").click();
@@ -397,7 +468,11 @@ test("profile defaults and exceptions, listening and plain text comments on mobi
     await page.setViewportSize({ width: 1080, height: 760 });
     await page.getByTitle("Профиль и приватность").click();
     await page.getByRole("link", { name: "1 комментарий" }).click();
-    await expect(items).toContainText("Видно всем");
+    await expect(itemNote).toHaveText("Все");
+    await itemNote.click();
+    await option("Только я").click();
+    await expect(itemNote).toHaveText("Только я");
+    expect((await activity(db)).notes).toHaveLength(0);
     await items.getByText("О плейлисте").click();
     await expect(dialog.locator("article[data-linked]")).toHaveText(
       /О плейлисте/,

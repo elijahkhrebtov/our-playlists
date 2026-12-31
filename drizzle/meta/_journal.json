@@ -71,6 +71,13 @@
       "when": 1798703674299,
       "tag": "0009_track_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798704304417,
+      "tag": "0010_comment_visibility",
+      "breakpoints": true
     }
   ]
 }
