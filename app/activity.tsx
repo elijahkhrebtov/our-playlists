@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,6 +18,8 @@ import {
   CheckCheck,
   Check,
   ChevronRight,
+  ChevronDown,
+  Settings2,
   Send,
   UserRound,
   X,
@@ -167,7 +170,13 @@ export function Avatar({ src }: { src?: string | null }) {
     <UserRound size={17} />
   );
 }
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   const { action } = useActivity();
   return (
     <Dialog.Portal>
@@ -241,9 +250,11 @@ export function Help() {
           открыть каждую категорию для всех, включая гостей.
         </p>
         <p>
-          У трека можно отдельно скрыть лайк и все свои комментарии, в том числе
-          будущие. Настройки действуют во всех плейлистах. «Скрыть от всех»
-          оставит отдельный комментарий личным.
+          Для каждого трека можно выбрать, кто видит ваш лайк и ваши
+          комментарии. «По умолчанию» следует настройкам профиля. «Только я» и
+          «Все» сохранятся, даже если вы измените настройки профиля. Выбор
+          действует во всех плейлистах и для будущих комментариев. «Скрыть от
+          всех» всегда оставляет отдельный комментарий личным.
         </p>
       </Panel>
     </Dialog.Root>
@@ -297,44 +308,115 @@ export function TelegramLogin() {
   );
 }
 
-export function useVisibility(trackId: string | null) {
+export const privacyLabels = {
+  publicListens: "Прослушивания",
+  publicLikes: "Лайки",
+  publicComments: "Комментарии",
+};
+type Category = keyof typeof privacyLabels;
+type TrackCategory = Exclude<Category, "publicListens">;
+
+export function useAudience(category: Category, trackId?: string | null) {
   const { me, exceptions } = useActivity();
-  const settings = trackId ? exceptions.get(trackId) : undefined;
-  return {
-    likePublic: me?.publicLikes && !settings?.hideLike,
-    commentsPublic: me?.publicComments && !settings?.hideComments,
-  };
+  const fallback = !!me?.[category];
+  const override =
+    trackId && category !== "publicListens"
+      ? (exceptions.get(trackId)?.[category] ?? null)
+      : null;
+  return { fallback, override, visible: override ?? fallback };
 }
 
-export function TrackPrivacy({
-  id,
-  setting,
-}: {
-  id: string;
-  setting: "hideLike" | "hideComments";
-}) {
-  const { exceptions, action } = useActivity();
-  const hidden = !!exceptions.get(id)?.[setting];
+export function AudienceMenu({
+  category,
+  trackId,
+}:
+  | { category: TrackCategory; trackId: string }
+  | { category: Category; trackId?: never }) {
+  const { action } = useActivity();
+  const { fallback, override, visible } = useAudience(category, trackId);
+  const label = trackId
+    ? category === "publicLikes"
+      ? "Лайк на этот трек"
+      : "Мои комментарии к треку"
+    : privacyLabels[category] + " по умолчанию";
+  const audience = visible ? "Все" : "Только я";
+  const value =
+    trackId && override === null ? "default" : visible ? "public" : "private";
   return (
-    <button
-      className="switch-row track-privacy"
-      role="switch"
-      aria-checked={hidden}
-      disabled={action.isPending}
-      onClick={() =>
-        action.mutate({
-          type: "trackPrivacy",
-          trackId: id,
-          key: setting,
-          value: !hidden,
-        })
-      }
-    >
-      {setting === "hideLike"
-        ? "Скрыть лайк"
-        : "Скрыть мои комментарии к треку"}
-      <span />
-    </button>
+    <Menu.Root>
+      <Menu.Trigger
+        disabled={action.isPending}
+        className="audience"
+        data-exception={override !== null || undefined}
+        aria-label={[
+          label,
+          audience,
+          trackId && (override === null ? "По умолчанию" : "Исключение"),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        {visible ? <Globe size={15} /> : <Lock size={15} />}
+        {audience}
+        <ChevronDown size={15} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          className="popup audience-popup"
+          align="end"
+          sideOffset={5}
+          collisionPadding={8}
+        >
+          <Menu.Label>{label}</Menu.Label>
+          <Menu.RadioGroup
+            value={value}
+            onValueChange={(choice) => {
+              if (choice === value || action.isPending) return;
+              if (trackId)
+                action.mutate({
+                  type: "trackPrivacy",
+                  trackId,
+                  key: category,
+                  value: choice === "default" ? null : choice === "public",
+                });
+              else
+                action.mutate({
+                  type: "privacy",
+                  key: category,
+                  value: choice === "public",
+                });
+            }}
+          >
+            {trackId && (
+              <Menu.RadioItem value="default">
+                <Settings2 /> По умолчанию ({fallback ? "все" : "только я"})
+                <Menu.ItemIndicator>
+                  <Check />
+                </Menu.ItemIndicator>
+              </Menu.RadioItem>
+            )}
+            <Menu.RadioItem value="private">
+              <Lock /> Только я{" "}
+              <Menu.ItemIndicator>
+                <Check />
+              </Menu.ItemIndicator>
+            </Menu.RadioItem>
+            <Menu.RadioItem value="public">
+              <Globe /> Все{" "}
+              <Menu.ItemIndicator>
+                <Check />
+              </Menu.ItemIndicator>
+            </Menu.RadioItem>
+          </Menu.RadioGroup>
+          {trackId && category === "publicComments" && (
+            <p>
+              Для всех моих комментариев к треку, включая будущие. Скрытые
+              отдельно останутся личными.
+            </p>
+          )}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
@@ -351,7 +433,10 @@ function Editor({
   close?: () => void;
 }) {
   const { action } = useActivity();
-  const { commentsPublic } = useVisibility(playlist ? null : id);
+  const { visible: commentsPublic } = useAudience(
+    "publicComments",
+    playlist ? null : id,
+  );
   const [body, set] = useState(note?.body ?? "");
   const [hidden, hide] = useState(note?.hidden ?? false);
   const visible = commentsPublic && !hidden;
@@ -423,7 +508,10 @@ function Discussion({
   linked?: string;
 }) {
   const { me, marks, hearts, notes, action } = useActivity();
-  const { likePublic, commentsPublic } = useVisibility(playlist ? null : id);
+  const { visible: commentsPublic } = useAudience(
+    "publicComments",
+    playlist ? null : id,
+  );
   const [editing, edit] = useState("");
   const mark = marks[id]?.find((x) => x.mine);
   const liked = !!hearts[id]?.some((x) => x.mine);
@@ -431,17 +519,20 @@ function Discussion({
     <>
       {!playlist && me && (
         <div className="social-tools">
-          <button
-            className="social-btn"
-            aria-pressed={liked}
-            disabled={action.isPending}
-            onClick={() =>
-              action.mutate({ type: "like", trackId: id, value: !liked })
-            }
-          >
-            <Heart size={17} fill={liked ? "currentColor" : "none"} />
-            Нравится
-          </button>
+          <div className="social-audience">
+            <button
+              className="social-btn"
+              aria-pressed={liked}
+              disabled={action.isPending}
+              onClick={() =>
+                action.mutate({ type: "like", trackId: id, value: !liked })
+              }
+            >
+              <Heart size={17} fill={liked ? "currentColor" : "none"} />
+              Нравится
+            </button>
+            <AudienceMenu trackId={id} category="publicLikes" />
+          </div>
           {me.playlistId && (
             <button
               className="social-btn"
@@ -472,23 +563,11 @@ function Discussion({
           )}
         </div>
       )}
-      {!playlist && me && (
-        <div className="track-settings">
-          <TrackPrivacy id={id} setting="hideLike" />
-          <TrackPrivacy id={id} setting="hideComments" />
-          <p>
-            Действует во всех плейлистах, в том числе для будущих комментариев.
-            Открыть категорию для всех можно в профиле.
-          </p>
-        </div>
-      )}
       {!playlist &&
         [
           ...(hearts[id] ?? []).map((x) => ({
             ...x,
-            text: x.mine
-              ? "Нравится · " + (likePublic ? "Видно всем" : "Только вы")
-              : "Нравится",
+            text: "Нравится",
           })),
           ...(marks[id] ?? []).map((x) => ({
             ...x,
@@ -501,7 +580,12 @@ function Discussion({
             <small>{x.text}</small>
           </div>
         ))}
-      <h3>Комментарии</h3>
+      <div className="social-audience">
+        <h3>Комментарии</h3>
+        {!playlist && me && (
+          <AudienceMenu trackId={id} category="publicComments" />
+        )}
+      </div>
       {!notes[id]?.length && <p>Пока нет комментариев</p>}
       {notes[id]?.map((n) => (
         <article

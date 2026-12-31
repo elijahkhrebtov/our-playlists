@@ -113,7 +113,7 @@
   opacity: 0.55;
 }
 .listen-detail,
-.profile-privacy button {
+.privacy-default {
   font-size: 14px;
 }
 .listen-detail {
@@ -129,9 +129,23 @@
 .profile-summary p {
   margin-top: 8px;
 }
-.profile-privacy button {
-  min-height: 44px;
+.privacy-default {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding-block: 5px;
   border-bottom: 1px solid var(--line);
+}
+.exception-count {
+  color: var(--accent);
+  font-size: 13px;
+  min-height: 28px;
+  gap: 3px;
+}
+.exception-count:hover {
+  text-decoration: underline;
 }
 .profile-page nav {
   gap: 20px;
@@ -191,9 +205,21 @@
   min-height: 30px;
   gap: 5px;
 }
-.activity-access .track-privacy {
-  width: auto;
-  color: var(--fg);
+.activity-access .hidden-comment {
+  flex-basis: 100%;
+}
+.activity-access .audience {
+  margin-left: auto;
+}
+.activity-access small:not(.hidden-comment) {
+  flex: 1;
+  display: block;
+  align-content: center;
+}
+.activity-access small svg {
+  display: inline;
+  vertical-align: text-bottom;
+  margin-right: 4px;
 }
 @media (min-width: 801px) {
   .profile-page {

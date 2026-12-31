@@ -95,6 +95,13 @@ export async function account(db: Database, token: string) {
   return me;
 }
 type Account = Awaited<ReturnType<typeof account>>;
+// A missing row and a pair of unset flags both inherit the account default.
+const likeOverride = sql<
+  boolean | null
+>`case when ${trackPrivacy.hideLike} then false when ${trackPrivacy.showLike} then true end`;
+const commentOverride = sql<
+  boolean | null
+>`case when ${trackPrivacy.hideComments} then false when ${trackPrivacy.showComments} then true end`;
 export async function activity(db: Database, me?: Account) {
   const mine = me ? eq(users.id, me.id) : sql`false`;
   const author = { ...profile, mine: sql<boolean>`${mine}`.as("mine") };
@@ -119,12 +126,7 @@ export async function activity(db: Database, me?: Account) {
           eq(trackPrivacy.trackId, likes.trackId),
         ),
       )
-      .where(
-        or(
-          mine,
-          and(users.publicLikes, sql`${trackPrivacy.hideLike} is not true`),
-        ),
-      ),
+      .where(or(mine, sql`coalesce(${likeOverride}, ${users.publicLikes})`)),
     db
       .select({
         ...author,
@@ -156,9 +158,8 @@ export async function activity(db: Database, me?: Account) {
         or(
           mine,
           and(
-            users.publicComments,
             eq(comments.hidden, false),
-            sql`${trackPrivacy.hideComments} is not true`,
+            sql`coalesce(${commentOverride}, ${users.publicComments})`,
           ),
         ),
       )
@@ -167,14 +168,19 @@ export async function activity(db: Database, me?: Account) {
       ? db
           .select({
             trackId: trackPrivacy.trackId,
-            hideLike: trackPrivacy.hideLike,
-            hideComments: trackPrivacy.hideComments,
+            publicLikes: likeOverride,
+            publicComments: commentOverride,
           })
           .from(trackPrivacy)
           .where(
             and(
               eq(trackPrivacy.userId, me.id),
-              or(trackPrivacy.hideLike, trackPrivacy.hideComments),
+              or(
+                trackPrivacy.hideLike,
+                trackPrivacy.hideComments,
+                trackPrivacy.showLike,
+                trackPrivacy.showComments,
+              ),
             ),
           )
       : [],
@@ -193,8 +199,8 @@ export const command = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("trackPrivacy"),
     trackId: z.uuid(),
-    key: z.enum(["hideLike", "hideComments"]),
-    value: z.boolean(),
+    key: z.enum(["publicLikes", "publicComments"]),
+    value: z.boolean().nullable(),
   }),
   z.object({
     type: z.literal("listen"),
@@ -234,7 +240,10 @@ export async function change(db: Database, me: Account, c: Command) {
         .where(eq(users.id, userId));
       break;
     case "trackPrivacy": {
-      const setting = { [c.key]: c.value };
+      const setting =
+        c.key === "publicLikes"
+          ? { hideLike: c.value === false, showLike: c.value === true }
+          : { hideComments: c.value === false, showComments: c.value === true };
       await db
         .insert(trackPrivacy)
         .values({ userId, trackId: c.trackId, ...setting })

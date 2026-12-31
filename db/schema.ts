@@ -169,8 +169,14 @@ export const trackPrivacy = pgTable(
     ...reaction(),
     hideLike: boolean().notNull().default(false),
     hideComments: boolean().notNull().default(false),
+    showLike: boolean().notNull().default(false),
+    showComments: boolean().notNull().default(false),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.trackId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.trackId] }),
+    check("like_visibility", sql`not (${t.hideLike} and ${t.showLike})`),
+    check("comment_visibility", sql`not (${t.hideComments} and ${t.showComments})`),
+  ],
 );
 export const comments = pgTable(
   "comments",

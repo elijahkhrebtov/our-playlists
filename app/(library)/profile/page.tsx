@@ -1,10 +1,12 @@
 "use client";
 
+import * as Dialog from "@radix-ui/react-dialog";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
+  ChevronRight,
   Check,
   CheckCheck,
   Globe,
@@ -18,9 +20,11 @@ import {
   Avatar,
   Help,
   TelegramLogin,
-  TrackPrivacy,
+  AudienceMenu,
+  Panel,
+  privacyLabels,
   useActivity,
-  useVisibility,
+  useAudience,
 } from "../../activity";
 import { useLibrary } from "../../collection";
 import { Art, Theme } from "../../ui";
@@ -29,39 +33,77 @@ import type { Playlist, Track } from "../../../lib/music";
 import type { Activity } from "../../../db/activity";
 import "./profile.css";
 
-const labels = {
-  publicListens: "Прослушивания",
-  publicLikes: "Лайки",
-  publicComments: "Комментарии",
-};
+type Destination = { playlist: Playlist; track?: Track };
+type Places = Map<string, Destination[]>;
 
-function Privacy() {
-  const { me, action } = useActivity();
-  if (!me) return null;
+function Exceptions({
+  category,
+  places,
+}: {
+  category: "publicLikes" | "publicComments";
+  places: Places;
+}) {
+  const { exceptions, me } = useActivity();
+  const rows = Array.from(exceptions.values()).filter(
+    (x) => x[category] != null,
+  );
+  const count = noun(rows.length, "исключение", "исключения", "исключений");
+  return (
+    <Dialog.Root>
+      {rows.length > 0 && (
+        <Dialog.Trigger
+          className="exception-count"
+          aria-label={privacyLabels[category] + " · " + count}
+        >
+          {count} <ChevronRight size={14} />
+        </Dialog.Trigger>
+      )}
+      <Panel title={privacyLabels[category] + " · Исключения"}>
+        <p>
+          По умолчанию — {me?.[category] ? "все" : "только я"}. Выберите «По
+          умолчанию» у трека, чтобы убрать исключение.
+        </p>
+        {!rows.length && <p role="status">Исключений больше нет</p>}
+        {rows.map(({ trackId }) => {
+          const track = places.get(trackId)?.[0]?.track;
+          return (
+            <div key={trackId} className="exception-row">
+              <div>
+                <b>{track?.n ?? "Нет в библиотеке"}</b>
+                <small>{track?.a}</small>
+              </div>
+              <AudienceMenu trackId={trackId} category={category} />
+            </div>
+          );
+        })}
+      </Panel>
+    </Dialog.Root>
+  );
+}
+
+function Privacy({ places }: { places: Places }) {
   return (
     <section className="profile-privacy">
       <h2>
         <ShieldCheck size={19} /> Приватность
       </h2>
       <p>
-        Включите, чтобы показывать всем, включая гостей. Скрытые лайки и
-        комментарии останутся личными.
+        Кто видит ваши действия по умолчанию? «Все» включает гостей. Исключения
+        для треков сохранятся при смене настроек.
       </p>
-      {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-        <button
-          className="switch-row"
-          key={k}
-          role="switch"
-          aria-checked={me[k]}
-          disabled={action.isPending}
-          onClick={() =>
-            action.mutate({ type: "privacy", key: k, value: !me[k] })
-          }
-        >
-          {labels[k]}
-          <span />
-        </button>
-      ))}
+      {(Object.keys(privacyLabels) as (keyof typeof privacyLabels)[]).map(
+        (category) => (
+          <div className="privacy-default" key={category}>
+            <div>
+              {privacyLabels[category]}
+              {category !== "publicListens" && (
+                <Exceptions category={category} places={places} />
+              )}
+            </div>
+            <AudienceMenu category={category} />
+          </div>
+        ),
+      )}
     </section>
   );
 }
@@ -105,7 +147,6 @@ function Listening({ total, liked }: { total: number; liked: number }) {
   );
 }
 
-type Destination = { playlist: Playlist; track?: Track };
 type Note = Activity["notes"][number];
 
 function ActivityItem({
@@ -117,9 +158,9 @@ function ActivityItem({
   note?: Note;
   trackId: string | null;
 }) {
-  const { likePublic, commentsPublic } = useVisibility(trackId);
+  const category = note ? "publicComments" : "publicLikes";
+  const { visible, override } = useAudience(category, trackId);
   const { playlist, track } = places[0] ?? {};
-  const visible = note ? commentsPublic && !note.hidden : likePublic;
   function href(place: Destination) {
     return (
       "/playlists/" +
@@ -172,24 +213,36 @@ function ActivityItem({
         </div>
       )}
       <div className="activity-access">
-        <small>
-          {visible ? (
-            <>
-              <Globe size={14} />
-              Видно всем
-            </>
-          ) : (
-            <>
-              <Lock size={14} />
-              Только вы
-            </>
-          )}
-        </small>
-        {trackId && (
-          <TrackPrivacy
-            id={trackId}
-            setting={note ? "hideComments" : "hideLike"}
-          />
+        {note?.hidden && (
+          <small className="hidden-comment">
+            <Lock size={14} />
+            Только я · комментарий скрыт отдельно
+          </small>
+        )}
+        {trackId ? (
+          <>
+            <small>
+              {note ? "Комментарии к треку" : "Лайк"} ·{" "}
+              {override === null ? "по умолчанию" : "исключение"}
+            </small>
+            <AudienceMenu trackId={trackId} category={category} />
+          </>
+        ) : (
+          !note?.hidden && (
+            <small>
+              {visible ? (
+                <>
+                  <Globe size={14} />
+                  Видно всем
+                </>
+              ) : (
+                <>
+                  <Lock size={14} />
+                  Только я
+                </>
+              )}
+            </small>
+          )
         )}
       </div>
     </li>
@@ -267,7 +320,7 @@ export default function Profile() {
       )}
       <div className="profile-summary">
         <Listening total={places.size} liked={likes.length} />
-        <Privacy />
+        <Privacy places={places} />
       </div>
       <nav aria-label="Мои действия">
         <Link

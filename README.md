@@ -16,7 +16,7 @@ Signed-in users can like tracks and comment on tracks or playlists. Linked users
 
 Open your name or the mobile profile tab to visit `/profile`. Listening and like percentages use distinct track IDs across the library. Listening counts separate individual marks from playlist marks. Playback alone creates no marks. The likes and comments lists link to playlist entries with `#track-<entryId>` or open a discussion at `#comment-<commentId>`.
 
-All three visibility settings default to private. Enabling a category makes it visible to guests. Each track has independent switches to hide your like and your comments across every playlist, including future activity. Individually hidden comments stay private even when the track and category allow sharing. The server filters activity for each viewer. Only the signed-in author receives their track privacy settings.
+Listening, likes and comments start private. Choose a default audience for each category in the profile. For each track, likes and comments can independently follow the default, stay private, or be public to everyone including guests. Explicit choices apply across playlists and to future activity, even after the default changes. Open the exception count in the profile and choose «По умолчанию» for a track to restore inheritance. Individually hidden comments always stay private. The server filters activity for each viewer and only sends exceptions to their author.
 
 ## Database
 
