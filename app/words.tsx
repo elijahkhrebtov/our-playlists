@@ -16,11 +16,10 @@ import { noun } from "./shared";
 import { TasteStatus } from "./taste";
 import { Art } from "./ui";
 
-export function useWords(enabled = true) {
+function useWords() {
   return useQuery({
     queryKey: ["words"],
     queryFn: () => api<WordData>("/words"),
-    enabled,
     staleTime: 60000,
     retry: false,
   });
@@ -158,6 +157,26 @@ function Ranking({ a, data }: { a: number; data: WordData }) {
   );
 }
 
+export function WordMatrix({ ids }: { ids: number[] }) {
+  const { playlists } = useLibrary();
+  const query = useWords();
+  if (!query.data) return <TasteStatus query={query} />;
+  return (
+    <>
+      {ids.length > 0 && (
+        <Link className="match-summary" href="/matches/matrix?metric=words">
+          Все плейлисты <ArrowRight size={15} />
+        </Link>
+      )}
+      <Matrix
+        ids={ids.length ? ids : playlists.map((_, i) => i)}
+        data={query.data}
+      />
+      <WordNote />
+    </>
+  );
+}
+
 function Matrix({ ids, data }: { ids: number[]; data: WordData }) {
   const { playlists: p } = useLibrary();
   const [selected, select] = useState<[string, number]>();
@@ -167,7 +186,12 @@ function Matrix({ ids, data }: { ids: number[]; data: WordData }) {
   const rows = data.matrix.filter(({ word }) =>
     columns.some((i) => inTop(word, i)),
   );
-  if (columns.length < 2) return null;
+  if (columns.length < 2)
+    return (
+      <p className="m-caption">
+        Для матрицы нужны хотя бы два плейлиста с топом слов.
+      </p>
+    );
   // Playlists differ in length, so the colour shows the rate per song.
   const rate = (count: number, i: number) =>
     count / data.profiles[p[i].id].covered;
@@ -312,7 +336,6 @@ export function Words({ a, others }: { a: number; others: number[] }) {
       ) : (
         <Ranking a={a} data={data} />
       )}
-      <Matrix ids={others.length ? ids : p.map((_, i) => i)} data={data} />
       <WordNote />
     </div>
   );

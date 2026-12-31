@@ -220,6 +220,13 @@ test.describe("Тексты", () => {
     await expect(page.locator(".word-songs .m-song")).toHaveCount(1);
     await expect(page.locator(".word-ranking a")).toHaveCount(12);
     await expect(page.locator(".word-ranking a").first()).toContainText("Даша");
+    await expect(page.locator(".heat")).toHaveCount(0);
+    const matrix = page.locator(".m-nav").getByText("Матрица");
+    const words = page.getByRole("button", { name: "Слова", exact: true });
+    await matrix.click();
+    await expect(page).toHaveURL(/matrix\?metric=words$/);
+    await expect(words).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".heat .gloss")).toHaveText(["любовь"]);
     await expect(page.locator(".heat-row")).toHaveCount(5);
     await page
       .getByRole("button", { name: /^sky · Саша: .*в топ-10$/ })
@@ -229,18 +236,32 @@ test.describe("Тексты", () => {
       page.locator("main").evaluate((e) => e.scrollWidth <= e.clientWidth),
     ).resolves.toBe(true);
 
+    await page.goBack();
     await page.locator(".word-ranking a").first().click();
     await expect(page).toHaveURL(/ilya\/dasha\?view=words$/);
     await expect(page.locator(".taste-score")).toContainText("ночь");
     await expect(page.locator(".taste-score strong")).toHaveText("1");
     await expect(page.locator(".word-stats .accent")).toHaveCount(2);
     await expect(page.locator(".word-stats .gloss")).toHaveText(["любовь"]);
-    await expect(page.locator(".heat .gloss")).toHaveText(["любовь"]);
+    await expect(page.locator(".heat")).toHaveCount(0);
     await page.locator(".swap").click();
     await expect(page).toHaveURL(/dasha\/ilya\?view=words$/);
     await page.goto("/matches/ilya?with=dasha,sasha&view=words");
     await expect(page.locator(".word-stats")).toHaveCount(3);
+    await matrix.click();
+    await expect(page).toHaveURL(/matrix\?metric=words&with=ilya,dasha,sasha$/);
+    await page.reload();
     await expect(page.locator(".heat .col")).toHaveCount(3);
+    await page
+      .getByRole("link", { name: "Все плейлисты", exact: true })
+      .click();
+    await expect(page.locator(".heat .col")).toHaveCount(13);
+    await page.getByRole("button", { name: "Треки", exact: true }).click();
+    await expect(page.locator(".heat-row")).toHaveCount(13);
+    await words.click();
+    await expect(page.locator(".heat-row")).toHaveCount(5);
+    await page.goBack();
+    await page.goBack();
     await page.locator(".m-nav").getByText("Вкусы").click();
     await expect(page).toHaveURL(/with=dasha,sasha&view=taste$/);
   });
@@ -258,6 +279,8 @@ test.describe("Тексты", () => {
     fail = false;
     await retry.click();
     await expect(page.locator(".taste")).toContainText("не хватает текстов");
+    await page.goto("/matches/matrix?metric=words");
+    await expect(page.getByText(/Для матрицы нужны/)).toBeVisible();
     await expect(page.locator(".heat")).toHaveCount(0);
   });
 });

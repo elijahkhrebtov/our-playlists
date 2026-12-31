@@ -14,7 +14,7 @@ import {
 import { useLibrary } from "./collection";
 import { Taste, TasteNote, TasteStatus, useTaste } from "./taste";
 import { Genres, GenreNote, useGenres } from "./genres";
-import { Words } from "./words";
+import { Words, WordMatrix } from "./words";
 import { Help } from "./activity";
 import { Art, Theme, trackCount, usePreference } from "./ui";
 import { artistsLabel, percent, noun } from "./shared";
@@ -506,21 +506,47 @@ function Multi({ ids }: { ids: number[] }) {
     </>
   );
 }
-function Matrix() {
-  const { matches, playlists: p } = useLibrary();
-  const [metric, set] = useOption<Metric | "taste" | "genres">("metric", [
+type PairMetric = Metric | "taste" | "genres";
+const matrixOptions = {
+  ...metrics,
+  taste: "Вкусы",
+  genres: "Жанры",
+  words: "Слова",
+};
+
+function Matrix({ ids }: { ids: number[] }) {
+  const [metric, set] = useOption<PairMetric | "words">("metric", [
     "score",
     "artists",
     "songs",
     "taste",
     "genres",
+    "words",
   ]);
+  return (
+    <>
+      <Tabs
+        options={matrixOptions}
+        label="Показатель матрицы"
+        value={metric}
+        select={set}
+      />
+      {metric === "words" ? (
+        <WordMatrix ids={ids} />
+      ) : (
+        <PairMatrix metric={metric} />
+      )}
+    </>
+  );
+}
+
+function PairMatrix({ metric }: { metric: PairMetric }) {
+  const { matches, playlists: p } = useLibrary();
   const [pair, inspect] = useState<Pair>(matches.pairs[0]);
   const taste = metric === "taste" || metric === "genres";
   const sound = useTaste(metric === "taste");
   const genre = useGenres(metric === "genres");
   const query = metric === "genres" ? genre : sound;
-  const options = { ...metrics, taste: "Вкусы", genres: "Жанры" };
   const amount = (r: Pair) =>
     taste ? query.data?.pairs[p[r.a].id]?.[p[r.b].id]?.score : r[metric];
   const scores = matches.pairs.map(amount).filter((n) => n !== undefined);
@@ -540,98 +566,87 @@ function Matrix() {
       : Math.ceil(((n - min) / (max - min)) * 5);
   };
   if (!pair) return <p>Нужно хотя бы два плейлиста</p>;
+  if (taste && !query.data) return <TasteStatus query={query} />;
   return (
     <>
-      <Tabs
-        options={options}
-        label="Показатель матрицы"
-        value={metric}
-        select={set}
-      />
-      {taste && !query.data ? (
-        <TasteStatus query={query} />
-      ) : (
-        <>
-          <Link
-            className="inspect"
-            href={
-              taste
-                ? tastePath(path(p, pair.a, [pair.b]), metric)
-                : path(p, pair.a, [pair.b])
-            }
-          >
-            <PairCovers a={pair.a} b={pair.b} />
-            <div>
-              <b>
-                {p[pair.a].owner} × {p[pair.b].owner}
-              </b>
-              <small>
-                {trackCount(pair.songs)} · {artistsLabel(pair.artists)}
-              </small>
+      <Link
+        className="inspect"
+        href={
+          taste
+            ? tastePath(path(p, pair.a, [pair.b]), metric)
+            : path(p, pair.a, [pair.b])
+        }
+      >
+        <PairCovers a={pair.a} b={pair.b} />
+        <div>
+          <b>
+            {p[pair.a].owner} × {p[pair.b].owner}
+          </b>
+          <small>
+            {trackCount(pair.songs)} · {artistsLabel(pair.artists)}
+          </small>
+        </div>
+        <strong>{taste ? value(pair) : percent(pair.score)}</strong>
+        <ArrowRight size={18} />
+      </Link>
+      <div className="heat-wrap">
+        <div
+          className="heat"
+          style={{
+            gridTemplateColumns:
+              "104px repeat(" + p.length + ", minmax(48px,1fr))",
+          }}
+        >
+          <span className="corner" />
+          {p.map((x) => (
+            <span className="col" key={x.slug} title={x.owner}>
+              <Art src={x.avatar ?? x.cover} alt={x.owner} />
+            </span>
+          ))}
+          {matches.matrix.map((row, i) => (
+            <div className="heat-row" key={i}>
+              <div className="axis">
+                <Art src={p[i].avatar ?? p[i].cover} />
+                {p[i].owner}
+              </div>
+              {row.map((r) => {
+                const text =
+                  p[i].owner +
+                  " × " +
+                  p[r.b].owner +
+                  " · " +
+                  matrixOptions[metric] +
+                  ": " +
+                  value(r);
+                return i === r.b ? (
+                  <span key={r.b} className="diagonal">
+                    —
+                  </span>
+                ) : (
+                  <button
+                    key={r.b}
+                    data-level={level(r)}
+                    title={text}
+                    aria-label={text}
+                    aria-pressed={pair.a === i && pair.b === r.b}
+                    onClick={() => inspect(r)}
+                  >
+                    {value(r)}
+                  </button>
+                );
+              })}
             </div>
-            <strong>{taste ? value(pair) : percent(pair.score)}</strong>
-            <ArrowRight size={18} />
-          </Link>
-          <div className="heat-wrap">
-            <div
-              className="heat"
-              style={{
-                gridTemplateColumns:
-                  "104px repeat(" + p.length + ", minmax(48px,1fr))",
-              }}
-            >
-              <span className="corner" />
-              {p.map((x) => (
-                <span className="col" key={x.slug} title={x.owner}>
-                  <Art src={x.avatar ?? x.cover} alt={x.owner} />
-                </span>
-              ))}
-              {matches.matrix.map((row, i) => (
-                <div className="heat-row" key={i}>
-                  <div className="axis">
-                    <Art src={p[i].avatar ?? p[i].cover} />
-                    {p[i].owner}
-                  </div>
-                  {row.map((r) => {
-                    const text =
-                      p[i].owner +
-                      " × " +
-                      p[r.b].owner +
-                      " · " +
-                      options[metric] +
-                      ": " +
-                      value(r);
-                    return i === r.b ? (
-                      <span key={r.b} className="diagonal">
-                        —
-                      </span>
-                    ) : (
-                      <button
-                        key={r.b}
-                        data-level={level(r)}
-                        title={text}
-                        aria-label={text}
-                        aria-pressed={pair.a === i && pair.b === r.b}
-                        onClick={() => inspect(r)}
-                      >
-                        {value(r)}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="legend">
-            {taste ? percent(min) : 0}
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <span key={i} data-level={i} />
-            ))}
-            {taste || metric === "score" ? percent(max) : max}
-          </div>
-          {metric === "genres" ? <GenreNote /> : taste && <TasteNote />}
-        </>
-      )}
+          ))}
+        </div>
+      </div>
+      <div className="legend">
+        {taste ? percent(min) : 0}
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <span key={i} data-level={i} />
+        ))}
+        {taste || metric === "score" ? percent(max) : max}
+      </div>
+      {metric === "genres" ? <GenreNote /> : taste && <TasteNote />}
     </>
   );
 }
@@ -664,6 +679,10 @@ export default function Matches({
     "/matches/" +
     (lookup(last) >= 0 ? last : lookup(recent) >= 0 ? recent : p[0]?.slug);
   const current = valid ? path(p, a, others) : rankingUrl;
+  const wordSelection =
+    words && valid && others.length
+      ? "&with=" + [a, ...others].map((i) => p[i].slug).join(",")
+      : "";
   return (
     <div className="page matches">
       <div className="m-title">
@@ -685,7 +704,9 @@ export default function Matches({
                 taste ? current : rankingUrl,
                 tastePath(current, taste === "genres" ? taste : "taste"),
                 tastePath(current, "words"),
-                "/matches/matrix",
+                words
+                  ? "/matches/matrix?metric=words" + wordSelection
+                  : "/matches/matrix",
               ][i]
             }
           >
@@ -696,7 +717,7 @@ export default function Matches({
       {overview ? (
         <Overview />
       ) : matrix ? (
-        <Matrix />
+        <Matrix ids={others.filter((i) => i >= 0)} />
       ) : valid ? (
         <>
           <div className="m-selectors">
