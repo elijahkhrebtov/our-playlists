@@ -11,7 +11,7 @@ import {
   type WordData,
 } from "../lib/words";
 import { useLibrary } from "./collection";
-import { PairCovers, PlayAll, Songs } from "./match-lists";
+import { PlayAll, Songs } from "./match-lists";
 import { noun } from "./shared";
 import { TasteStatus } from "./taste";
 import { Art } from "./ui";
@@ -292,6 +292,114 @@ function Matrix({ ids, data }: { ids: number[]; data: WordData }) {
   );
 }
 
+function ComparedWord({
+  row,
+  ids,
+  data,
+}: {
+  row: WordData["matrix"][number];
+  ids: number[];
+  data: WordData;
+}) {
+  const { playlists, people } = useLibrary();
+  const [open, setOpen] = useState(false);
+  const sides = ids.map((index) => {
+    const { id, owner } = playlists[index];
+    const songs = row.songs[id] ?? [];
+    const covered = data.profiles[id].covered;
+    return {
+      index,
+      owner,
+      songs,
+      covered,
+      share: (100 * songs.length) / covered,
+    };
+  });
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span>
+          {row.word}
+          {data.glosses[row.word] && (
+            <small className="gloss block">{data.glosses[row.word]}</small>
+          )}
+        </span>
+        <span className="word-bars">
+          {sides.map(({ index, owner, share }) => (
+            <span key={index}>
+              <span className="sr-only">{owner}</span>
+              <span className="m-bar">
+                <i style={{ width: share + "%" }} />
+              </span>
+              {share > 0 && share < 1 ? "<1" : Math.round(share)}%
+            </span>
+          ))}
+        </span>
+        <ChevronDown size={16} />
+      </summary>
+      {open &&
+        sides.map(({ index, owner, songs, covered }) => {
+          const keys = new Set(songs);
+          const tracks = people[index].tracks.filter((t) => keys.has(t.id));
+          return (
+            <div key={index} className="word-songs">
+              <b>
+                {owner} · {songs.length} из {covered}
+              </b>
+              {tracks.length > 0 && (
+                <>
+                  <PlayAll tracks={tracks} />
+                  <Songs tracks={tracks} />
+                </>
+              )}
+            </div>
+          );
+        })}
+    </details>
+  );
+}
+
+function WordComparison({ ids, data }: { ids: number[]; data: WordData }) {
+  const { playlists } = useLibrary();
+  const lists = ids.map((i) => playlists[i]);
+  const words = new Set(
+    lists.flatMap((p) => data.profiles[p.id].top!.map((t) => t.word)),
+  );
+  const difference = (row: WordData["matrix"][number]) => {
+    const [left, right] = lists.map(
+      (p) => (row.songs[p.id]?.length ?? 0) / data.profiles[p.id].covered,
+    );
+    return Math.abs(left - right);
+  };
+  const rows = data.matrix
+    .filter((row) => words.has(row.word))
+    .sort((a, b) => difference(b) - difference(a));
+  return (
+    <section>
+      <h2>Как часто встречаются слова в песнях</h2>
+      <p className="m-caption">
+        Берём слова из топ-10 обоих плейлистов. Полоски показывают долю песен с
+        этим словом среди песен с текстом. Сначала — самые большие различия.
+        Нажмите на слово, чтобы увидеть песни.
+      </p>
+      <div className="word-key">
+        {lists.map((p) => (
+          <div key={p.id}>
+            {p.owner} ·{" "}
+            {noun(data.profiles[p.id].covered, "песня", "песни", "песен")} с
+            текстом
+          </div>
+        ))}
+      </div>
+      <div className="artist-stats word-comparison">
+        {rows.map((row) => (
+          <ComparedWord key={row.word} row={row} ids={ids} data={data} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function Words({ a, others }: { a: number; others: number[] }) {
   const { playlists: p } = useLibrary();
   const query = useWords();
@@ -303,32 +411,28 @@ export function Words({ a, others }: { a: number; others: number[] }) {
     for (const { word } of data.profiles[p[i].id]?.top ?? [])
       seen.set(word, (seen.get(word) ?? 0) + 1);
   const shared = new Set([...seen].flatMap(([w, n]) => (n > 1 ? [w] : [])));
-  const common =
-    others.length === 1 ? commonWords(data, p[a].id, p[others[0]].id) : null;
+  const pair =
+    others.length === 1 && ids.every((i) => data.profiles[p[i].id]?.top);
   return (
     <div className="taste">
-      {common && (
-        <div className="taste-score">
-          <PairCovers a={a} b={others[0]} />
-          <div className="min-w-0">
-            <b>Общие слова</b>
-            <small>{wordList(data, common) || "Топы не пересекаются"}</small>
+      {pair ? (
+        <WordComparison ids={ids} data={data} />
+      ) : (
+        <>
+          {!others.length && <h2>Топ-{topSize} слов</h2>}
+          <div className={others.length ? "word-columns" : ""}>
+            {ids.map((i) => (
+              <Top
+                key={i}
+                index={i}
+                data={data}
+                shared={shared}
+                title={others.length > 0}
+              />
+            ))}
           </div>
-          <strong>{common.length}</strong>
-        </div>
+        </>
       )}
-      {!others.length && <h2>Топ-{topSize} слов</h2>}
-      <div className={others.length ? "word-columns" : ""}>
-        {ids.map((i) => (
-          <Top
-            key={i}
-            index={i}
-            data={data}
-            shared={shared}
-            title={others.length > 0}
-          />
-        ))}
-      </div>
       {others.length ? (
         <Link className="match-summary" href={path(p[a].slug)}>
           Сравнить со всеми <ArrowRight size={15} />

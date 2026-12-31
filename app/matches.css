@@ -475,7 +475,7 @@
   width: 21px;
   text-align: right;
 }
-.artist-stats details[open] svg {
+.artist-stats details[open] summary svg {
   rotate: 180deg;
 }
 .artist-tracks {
@@ -1391,4 +1391,41 @@
 }
 .heat .in-top {
   font-weight: 750;
+}
+.word-key,
+.word-bars {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+}
+.word-key {
+  margin: 16px 0 6px;
+  overflow-wrap: anywhere;
+}
+.word-key > :last-child,
+.word-bars > :last-child {
+  color: #007978;
+}
+.dark .word-key > :last-child,
+.dark .word-bars > :last-child {
+  color: #5ed8cd;
+}
+.word-comparison summary > span:first-child {
+  width: 31%;
+  overflow-wrap: anywhere;
+}
+.word-bars {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.word-bars > span {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 3.2em;
+  text-align: right;
+}
+.word-bars .m-bar i {
+  background: currentColor;
 }

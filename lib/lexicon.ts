@@ -312,11 +312,15 @@ export function compareWords(lists: Map<string, WordTrack[]>): WordData {
   }
   const matrix = [...tops].map(([key, count]) => {
     const counts: Record<string, number> = {};
+    const songs: Record<string, string[]> = {};
     for (const [id, lexicon] of lexicons) {
       const entry = lexicon.get(key);
-      if (entry && profiles[id].top) counts[id] = entry.count;
+      if (entry && profiles[id].top) {
+        counts[id] = entry.count;
+        songs[id] = entry.songs;
+      }
     }
-    return { word: label(key), tops: count, counts };
+    return { word: label(key), tops: count, counts, songs };
   });
   const sum = (counts: Record<string, number>) =>
     Object.values(counts).reduce((total, n) => total + n, 0);

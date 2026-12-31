@@ -152,8 +152,43 @@ test("tops need enough lyrics and count versions of a song once", () => {
     word: "ночь",
     tops: 2,
     counts: { a: 5, b: 9 },
+    songs: { a: ["s0", "s1", "s2", "s3", "s4"], b: ["s0"] },
   });
   expect(data.matrix).toHaveLength(3);
+});
+
+test("a word outside the other top ten still counts once per song", () => {
+  const list = (words: WordCounts) =>
+    Array.from({ length: 5 }, (_, i) => ({
+      id: "s" + i,
+      n: "Song " + i,
+      a: "A",
+      words: i === 0 ? { ...words, life: 3 } : words,
+    }));
+  const data = compareWords(
+    new Map([
+      ["a", list({ life: 1 })],
+      [
+        "b",
+        list({
+          river: 1,
+          sky: 1,
+          eyes: 1,
+          night: 1,
+          love: 1,
+          time: 1,
+          dream: 1,
+          heart: 1,
+          rain: 1,
+          world: 1,
+        }),
+      ],
+    ]),
+  );
+  expect(data.profiles.b.top?.map((t) => t.word)).not.toContain("life");
+  const life = data.matrix.find((row) => row.word === "life")!;
+  expect(life.songs.a).toHaveLength(5);
+  expect(life.songs.b).toEqual(["s0"]);
 });
 
 test("lyrics must belong to the same artist and song", () => {
@@ -239,13 +274,26 @@ test.describe("Тексты", () => {
     await page.goBack();
     await page.locator(".word-ranking a").first().click();
     await expect(page).toHaveURL(/ilya\/dasha\?view=words$/);
-    await expect(page.locator(".taste-score")).toContainText("ночь");
-    await expect(page.locator(".taste-score strong")).toHaveText("1");
-    await expect(page.locator(".word-stats .accent")).toHaveCount(2);
-    await expect(page.locator(".word-stats .gloss")).toHaveText(["любовь"]);
+    const chart = page.locator(".word-comparison");
+    await expect(chart.locator("summary")).toHaveCount(4);
+    await expect(chart.locator(".gloss")).toHaveText(["любовь"]);
+    const river = chart.locator("details").filter({ hasText: "river" });
+    await expect(river.locator(".word-bars > span")).toHaveText([
+      "Илья0%",
+      "Даша100%",
+    ]);
+    await river.locator("summary").click();
+    await expect(river.locator(".word-songs").first()).toContainText(
+      "Илья · 0 из",
+    );
+    await expect(river.locator(".m-song").first()).toBeVisible();
     await expect(page.locator(".heat")).toHaveCount(0);
     await page.locator(".swap").click();
     await expect(page).toHaveURL(/dasha\/ilya\?view=words$/);
+    await expect(river.locator(".word-bars > span")).toHaveText([
+      "Даша100%",
+      "Илья0%",
+    ]);
     await page.goto("/matches/ilya?with=dasha,sasha&view=words");
     await expect(page.locator(".word-stats")).toHaveCount(3);
     await matrix.click();

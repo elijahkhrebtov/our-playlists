@@ -12,7 +12,12 @@ export type WordProfile = {
 export type WordData = {
   profiles: Record<string, WordProfile>;
   // Every word that made at least one top, with its count in each playlist.
-  matrix: { word: string; tops: number; counts: Record<string, number> }[];
+  matrix: {
+    word: string;
+    tops: number;
+    counts: Record<string, number>;
+    songs: Record<string, string[]>;
+  }[];
   // Russian translations of the Korean, Japanese and Chinese words above.
   glosses: Record<string, string>;
 };
