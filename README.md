@@ -12,7 +12,11 @@ Set `TG_CLIENT_ID` and `TG_CLIENT_SECRET` from BotFather's Login Widget in the i
 
 Login requests only `openid profile`. The server verifies Telegram's ID token at login, then issues a random HTTP-only session cookie valid for 30 days. Neon stores only a hash of the session token. Signing out revokes that session. Each sign-in refreshes the name and avatar in Neon using the verified Telegram subject. A unique case-insensitive match between the current Telegram username and an imported member links the two once. Username changes cannot transfer an existing link. A recycled username can still claim an unlinked member, so check the imported handles before enabling sign-in.
 
-Signed-in users can like tracks and comment on tracks or playlists. Linked users can also mark tracks as listened to. Activity follows the track ID across playlists. Bulk marking fills gaps and bulk removal clears only indirect marks on the playlist's tracks. All three visibility settings default to private. Public activity is visible to guests, except for individually hidden comments. Playlist titles, membership, and track order remain read-only.
+Signed-in users can like tracks and comment on tracks or playlists. Linked users can also mark tracks as listened to. Activity follows the track ID across playlists. Bulk marking fills gaps and bulk removal clears only indirect marks on the playlist's tracks. Playlist titles, membership, and track order remain read-only.
+
+Open your name or the mobile profile tab to visit `/profile`. Listening and like percentages use distinct track IDs across the library. Listening counts separate individual marks from playlist marks. Playback alone creates no marks. The likes and comments lists link to playlist entries with `#track-<entryId>` or open a discussion at `#comment-<commentId>`.
+
+All three visibility settings default to private. Enabling a category makes it visible to guests. Each track has independent switches to hide your like and your comments across every playlist, including future activity. Individually hidden comments stay private even when the track and category allow sharing. The server filters activity for each viewer. Only the signed-in author receives their track privacy settings.
 
 ## Database
 

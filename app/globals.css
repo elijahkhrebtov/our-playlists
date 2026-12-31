@@ -1497,3 +1497,26 @@ footer.embedded:not(.expanded) .now:hover {
   width: min(92%, 440px);
   white-space: normal;
 }
+.track-settings {
+  margin: 12px 0;
+  padding: 6px 0 12px;
+  border-block: 1px solid var(--line);
+}
+.track-settings p {
+  font-size: 13px;
+}
+.switch-row.track-privacy {
+  text-align: left;
+  min-height: 42px;
+}
+.switch-row span {
+  flex: none;
+}
+.social article[data-linked] {
+  background: var(--active);
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  outline: none;
+  display: flow-root;
+}

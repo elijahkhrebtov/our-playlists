@@ -10,6 +10,7 @@ import {
   playlists,
   entries,
   likes,
+  trackPrivacy,
   listens,
   comments,
 } from "./schema";
@@ -62,13 +63,11 @@ export async function signIn(db: Database, claims: Record<string, unknown>) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   await db.delete(sessions).where(lte(sessions.expiresAt, sql`now()`));
-  await db
-    .insert(sessions)
-    .values({
-      tokenHash: digest(token),
-      userId: account.id,
-      expiresAt: expires,
-    });
+  await db.insert(sessions).values({
+    tokenHash: digest(token),
+    userId: account.id,
+    expiresAt: expires,
+  });
   return { token, expires };
 }
 function digest(token: string) {
@@ -99,7 +98,7 @@ type Account = Awaited<ReturnType<typeof account>>;
 export async function activity(db: Database, me?: Account) {
   const mine = me ? eq(users.id, me.id) : sql`false`;
   const author = { ...profile, mine: sql<boolean>`${mine}`.as("mine") };
-  const [profiles, hearts, marks, notes] = await Promise.all([
+  const [profiles, hearts, marks, notes, exceptions] = await Promise.all([
     db
       .select({
         ...profile,
@@ -113,7 +112,19 @@ export async function activity(db: Database, me?: Account) {
       .select({ ...author, trackId: likes.trackId })
       .from(likes)
       .innerJoin(users, eq(users.id, likes.userId))
-      .where(or(mine, users.publicLikes)),
+      .leftJoin(
+        trackPrivacy,
+        and(
+          eq(trackPrivacy.userId, likes.userId),
+          eq(trackPrivacy.trackId, likes.trackId),
+        ),
+      )
+      .where(
+        or(
+          mine,
+          and(users.publicLikes, sql`${trackPrivacy.hideLike} is not true`),
+        ),
+      ),
     db
       .select({
         ...author,
@@ -134,10 +145,41 @@ export async function activity(db: Database, me?: Account) {
       })
       .from(comments)
       .innerJoin(users, eq(users.id, comments.userId))
-      .where(or(mine, and(users.publicComments, eq(comments.hidden, false))))
+      .leftJoin(
+        trackPrivacy,
+        and(
+          eq(trackPrivacy.userId, comments.userId),
+          eq(trackPrivacy.trackId, comments.trackId),
+        ),
+      )
+      .where(
+        or(
+          mine,
+          and(
+            users.publicComments,
+            eq(comments.hidden, false),
+            sql`${trackPrivacy.hideComments} is not true`,
+          ),
+        ),
+      )
       .orderBy(comments.createdAt),
+    me
+      ? db
+          .select({
+            trackId: trackPrivacy.trackId,
+            hideLike: trackPrivacy.hideLike,
+            hideComments: trackPrivacy.hideComments,
+          })
+          .from(trackPrivacy)
+          .where(
+            and(
+              eq(trackPrivacy.userId, me.id),
+              or(trackPrivacy.hideLike, trackPrivacy.hideComments),
+            ),
+          )
+      : [],
   ]);
-  return { me: me ?? null, profiles, hearts, marks, notes };
+  return { me: me ?? null, profiles, hearts, marks, notes, exceptions };
 }
 export type Activity = Awaited<ReturnType<typeof activity>>;
 const body = z.string().trim().min(1).max(2000);
@@ -148,6 +190,12 @@ export const command = z.discriminatedUnion("type", [
     value: z.boolean(),
   }),
   z.object({ type: z.literal("like"), trackId: z.uuid(), value: z.boolean() }),
+  z.object({
+    type: z.literal("trackPrivacy"),
+    trackId: z.uuid(),
+    key: z.enum(["hideLike", "hideComments"]),
+    value: z.boolean(),
+  }),
   z.object({
     type: z.literal("listen"),
     trackId: z.uuid(),
@@ -185,6 +233,17 @@ export async function change(db: Database, me: Account, c: Command) {
         .set({ [c.key]: c.value })
         .where(eq(users.id, userId));
       break;
+    case "trackPrivacy": {
+      const setting = { [c.key]: c.value };
+      await db
+        .insert(trackPrivacy)
+        .values({ userId, trackId: c.trackId, ...setting })
+        .onConflictDoUpdate({
+          target: [trackPrivacy.userId, trackPrivacy.trackId],
+          set: setting,
+        });
+      break;
+    }
     case "like":
       if (c.value)
         await db

@@ -163,6 +163,15 @@ export const listens = pgTable(
 export const likes = pgTable("likes", reaction(), (t) => [
   primaryKey({ columns: [t.userId, t.trackId] }),
 ]);
+export const trackPrivacy = pgTable(
+  "track_privacy",
+  {
+    ...reaction(),
+    hideLike: boolean().notNull().default(false),
+    hideComments: boolean().notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.trackId] })],
+);
 export const comments = pgTable(
   "comments",
   {

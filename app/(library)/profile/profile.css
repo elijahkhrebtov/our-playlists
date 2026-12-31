@@ -1,0 +1,240 @@
+.profile-page {
+  max-width: 1040px;
+  overflow-wrap: anywhere;
+  padding-top: 20px;
+}
+.profile-page header,
+.profile-page h2,
+.listen-total,
+.listen-detail,
+.profile-page nav,
+.profile-page nav a,
+.activity-heading,
+.activity-places,
+.activity-access,
+.activity-access small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-page header {
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.profile-page header > :first-child {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--accent);
+}
+.profile-page header > svg {
+  padding: 10px;
+}
+.profile-page h1 {
+  font-size: 26px;
+  margin: 0 0 2px;
+}
+.profile-page header a,
+.profile-summary p,
+.activity-heading small,
+.activity-access,
+.activity-places {
+  font-size: 13px;
+}
+.profile-page header a svg,
+.activity-places svg {
+  display: inline;
+  vertical-align: text-bottom;
+}
+.profile-page header .social-btn {
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  justify-content: center;
+}
+.profile-summary {
+  display: grid;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+.profile-summary section {
+  min-width: 0;
+}
+.profile-page h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.profile-listens {
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.listen-total,
+.profile-summary p,
+.activity-heading small,
+.activity-access,
+.profile-empty {
+  color: var(--sub);
+}
+.listen-total {
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 14px;
+  margin: 8px 0;
+}
+.listen-total strong {
+  font-size: 32px;
+  letter-spacing: -0.05em;
+  line-height: 1.2;
+  color: var(--fg);
+}
+.listen-total b,
+.listen-detail b,
+.activity-heading > svg {
+  margin-left: auto;
+}
+.listen-meter {
+  height: 7px;
+  background: var(--line);
+  display: flex;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+.listen-meter span {
+  background: var(--accent);
+}
+.listen-meter span + span,
+.listen-detail .lucide-check {
+  opacity: 0.55;
+}
+.listen-detail,
+.profile-privacy button {
+  font-size: 14px;
+}
+.listen-detail {
+  min-height: 30px;
+}
+.listen-detail svg,
+.listen-total b,
+.activity-places,
+.profile-page nav a[aria-current],
+.profile-items a:hover {
+  color: var(--accent);
+}
+.profile-summary p {
+  margin-top: 8px;
+}
+.profile-privacy button {
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+.profile-page nav {
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.profile-page nav a {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--sub);
+  min-height: 46px;
+  border-bottom: 2px solid transparent;
+}
+.profile-page nav a[aria-current] {
+  border-color: currentColor;
+}
+.profile-empty {
+  text-align: center;
+  padding: 32px 0;
+}
+.profile-items li {
+  padding: 18px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.activity-heading {
+  gap: 12px;
+}
+.activity-heading b {
+  font-size: 16px;
+  font-weight: 620;
+}
+.activity-heading small {
+  display: block;
+}
+.activity-heading > svg {
+  color: var(--muted);
+}
+.comment-body {
+  display: block;
+  white-space: pre-wrap;
+  margin-top: 12px;
+}
+.activity-places {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.activity-places a {
+  padding: 4px 0;
+}
+.activity-access {
+  margin-top: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.activity-access small {
+  font-size: inherit;
+  min-height: 30px;
+  gap: 5px;
+}
+.activity-access .track-privacy {
+  width: auto;
+  color: var(--fg);
+}
+@media (min-width: 801px) {
+  .profile-page {
+    padding-top: 40px;
+  }
+  .profile-page header {
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .profile-page h1 {
+    font-size: 34px;
+  }
+  .profile-page header > :first-child {
+    width: 58px;
+    height: 58px;
+  }
+  .profile-page header .social-btn {
+    width: auto;
+    padding-inline: 14px;
+    margin-left: auto;
+  }
+  .profile-page nav a {
+    font-size: 16px;
+  }
+  .profile-summary {
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(20px, 3vw, 40px);
+    margin-bottom: 28px;
+  }
+  .profile-privacy {
+    align-self: center;
+  }
+  .profile-listens {
+    padding: 22px;
+  }
+  .profile-items li {
+    padding-block: 20px;
+  }
+  .activity-access,
+  .activity-places,
+  .comment-body {
+    margin-left: 58px;
+  }
+}

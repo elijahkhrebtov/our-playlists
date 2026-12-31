@@ -57,6 +57,13 @@
       "when": 1798618607998,
       "tag": "0007_track_genres",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798702699564,
+      "tag": "0008_track_privacy",
+      "breakpoints": true
     }
   ]
 }

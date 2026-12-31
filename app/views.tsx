@@ -22,7 +22,13 @@ import {
   Music2,
 } from "lucide-react";
 import { useLibrary, PlaylistItem } from "./collection";
-import { Help, TrackActivity, PlaylistActivity } from "./activity";
+import {
+  Help,
+  TrackActivity,
+  PlaylistActivity,
+  LinkedComment,
+  useActivity,
+} from "./activity";
 import { Art, Owner, Popup, SpotifyMark, trackCount, Theme } from "./ui";
 import type { Track } from "../lib/music";
 import { Stack, artistsLabel } from "./shared";
@@ -145,26 +151,38 @@ export function PlaylistView() {
     [sticky, stick] = useState(false);
   const [filter, changeFilter] = useState(0);
   const filters = ["Все треки", "С совпадениями", "Только в этом плейлисте"];
+  const { data } = useActivity();
+  const [anchor, setAnchor] = useState("");
+  const p = playlists[index];
+  const note = anchor.startsWith("#comment-")
+    ? data?.notes.find((n) => n.id === anchor.slice(9))
+    : undefined;
+  const target = note?.trackId
+    ? people[index]?.tracks.find((t) => trackIds[t.id] === note.trackId)
+    : undefined;
+  const linked = target
+    ? "track-" + target.id
+    : anchor.startsWith("#track-")
+      ? anchor.slice(1)
+      : "";
   useEffect(() => {
-    let frame = 0;
-    let highlighted: HTMLElement | null = null;
-    const focus = () => {
-      cancelAnimationFrame(frame);
-      highlighted?.removeAttribute("data-linked");
-      if (!location.hash.startsWith("#track-")) return;
-      frame = requestAnimationFrame(() => {
-        highlighted = document.getElementById(location.hash.slice(1));
-        highlighted?.setAttribute("data-linked", "true");
-        highlighted?.scrollIntoView({ block: "center" });
-      });
-    };
+    const focus = () => setAnchor(location.hash);
     focus();
     window.addEventListener("hashchange", focus);
+    return () => window.removeEventListener("hashchange", focus);
+  }, [index]);
+  useEffect(() => {
+    if (!linked) return;
+    const row = document.getElementById(linked);
+    const frame = requestAnimationFrame(() => {
+      row?.setAttribute("data-linked", "true");
+      row?.scrollIntoView({ block: "center" });
+    });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("hashchange", focus);
+      row?.removeAttribute("data-linked");
     };
-  }, [index]);
+  }, [linked, index]);
   const hero = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -174,7 +192,6 @@ export function PlaylistView() {
     if (hero.current) obs.observe(hero.current);
     return () => obs.disconnect();
   }, [index]);
-  const p = playlists[index];
   if (!p)
     return (
       <div className="empty">
@@ -322,6 +339,22 @@ export function PlaylistView() {
         </div>
       </div>
       <PlaylistActivity p={p} ids={tracks.map((t) => trackIds[t.id])} />
+      {note && (target || note.playlistId === p.id) && (
+        <LinkedComment
+          key={note.id}
+          note={note}
+          title={target?.n ?? p.title}
+          close={() => {
+            const hash = linked ? "#" + linked : "";
+            history.replaceState(
+              null,
+              "",
+              location.pathname + location.search + hash,
+            );
+            setAnchor(hash);
+          }}
+        />
+      )}
       <div className="tools">
         <Filter value={q} set={setQ} />
         <Popup

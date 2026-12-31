@@ -22,6 +22,7 @@ import {
   AudioLines,
   Blend,
   CircleCheck,
+  UserRound,
 } from "lucide-react";
 import type { Meta, Track, CollectionData, Playlist } from "../lib/music";
 import { compare } from "../lib/compare";
@@ -33,6 +34,7 @@ import {
   ActivityProvider,
   useProfiles,
   usePlaylistProgress,
+  useActivity,
 } from "./activity";
 import { Art, Owner, Theme, trackCount, usePreference } from "./ui";
 
@@ -129,9 +131,11 @@ function Shell({ children }: { children: React.ReactNode }) {
     staleTime: 60000,
   });
   const profiles = useProfiles(library?.playlists);
+  const { me } = useActivity();
   const data =
     library && profiles ? { ...library, playlists: profiles } : undefined;
   const home = path === "/",
+    profile = path === "/profile",
     search = path === "/search",
     matching = path.startsWith("/matches");
   const matches = useMemo(() => compare(data?.people ?? []), [data?.people]);
@@ -142,7 +146,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const selected = index < 0 && home ? 0 : index;
   const tracks = data?.people[selected]?.tracks ?? [];
   const playerList =
-    search || matching
+    search || matching || profile
       ? (data?.people.find((_, i) => data.playlists[i].slug === last)?.tracks ??
         data?.people[0]?.tracks ??
         [])
@@ -272,7 +276,10 @@ function Shell({ children }: { children: React.ReactNode }) {
           meta={meta}
         />
         <nav className="bottom mobile" aria-label="Навигация">
-          <Link className={!search && !matching ? "accent" : ""} href="/">
+          <Link
+            className={!search && !matching && !profile ? "accent" : ""}
+            href="/"
+          >
             <Library />
             Плейлисты
           </Link>
@@ -284,6 +291,12 @@ function Shell({ children }: { children: React.ReactNode }) {
             <Blend />
             Совпадения
           </Link>
+          {me && (
+            <Link href="/profile" className={profile ? "accent" : ""}>
+              <UserRound />
+              Профиль
+            </Link>
+          )}
         </nav>
       </div>
     </Context.Provider>

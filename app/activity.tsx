@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,13 +16,12 @@ import {
   MessageCircle,
   CheckCheck,
   Check,
-  Settings2,
+  ChevronRight,
   Send,
   UserRound,
   X,
   Lock,
   Globe,
-  LogOut,
 } from "lucide-react";
 import type { Activity, Command } from "../db/activity";
 import { api } from "../lib/api";
@@ -91,6 +91,7 @@ function useActivityState() {
   });
   const grouped = useMemo(
     () => ({
+      exceptions: new Map(data?.exceptions?.map((x) => [x.trackId, x])),
       marks: Object.groupBy(data?.marks ?? [], (x) => x.trackId),
       hearts: Object.groupBy(data?.hearts ?? [], (x) => x.trackId),
       notes: Object.groupBy(
@@ -112,7 +113,7 @@ function useActivityState() {
   };
 }
 const Context = createContext<ReturnType<typeof useActivityState> | null>(null);
-const useActivity = () => useContext(Context)!;
+export const useActivity = () => useContext(Context)!;
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const state = useActivityState();
   return (
@@ -171,7 +172,20 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="overlay" />
-      <Dialog.Content className="sheet social" aria-describedby={undefined}>
+      <Dialog.Content
+        className="sheet social"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(e) => {
+          const panel = e.currentTarget as HTMLElement;
+          const note = panel.querySelector<HTMLElement>("article[data-linked]");
+          if (!note) return;
+          e.preventDefault();
+          note.focus({ preventScroll: true });
+          note.scrollIntoView({
+            block: note.offsetHeight > panel.clientHeight ? "start" : "center",
+          });
+        }}
+      >
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Close className="icon close" aria-label="Закрыть">
           <X />
@@ -222,22 +236,21 @@ export function Help() {
         </p>
         <h3>Кто увидит мои действия?</h3>
         <p>
-          Изначально только вы. Нажмите на своё имя и отдельно откройте
-          прослушивания, лайки или комментарии для всех, включая гостей.
-          Настройки действуют и на старые записи. «Скрыть от всех» оставит
-          отдельный комментарий личным.
+          Изначально только вы. Нажмите на своё имя, чтобы открыть профиль со
+          статистикой, лайками и комментариями. В разделе «Приватность» можно
+          открыть каждую категорию для всех, включая гостей.
+        </p>
+        <p>
+          У трека можно отдельно скрыть лайк и все свои комментарии, в том числе
+          будущие. Настройки действуют во всех плейлистах. «Скрыть от всех»
+          оставит отдельный комментарий личным.
         </p>
       </Panel>
     </Dialog.Root>
   );
 }
-const labels = {
-  publicListens: "Прослушивания",
-  publicLikes: "Лайки",
-  publicComments: "Комментарии",
-};
 export function TelegramLogin() {
-  const { me, data, action, isError, refetch } = useActivity();
+  const { me, data, isError, refetch } = useActivity();
   if (isError && !data)
     return (
       <button className="find telegram" onClick={() => refetch()}>
@@ -272,53 +285,56 @@ export function TelegramLogin() {
       </form>
     );
   return (
-    <Dialog.Root key={me.id}>
-      <Dialog.Trigger className="find telegram" title="Профиль и приватность">
-        <Avatar src={me.avatar} />
-        <span className="truncate">{me.name}</span>
-        <Settings2 className="ml-auto" size={18} />
-      </Dialog.Trigger>
-      <Panel title="Профиль и приватность">
-        <div className="byline">
-          <Avatar src={me.avatar} />
-          {me.name}
-        </div>
-        {!me.playlistId && (
-          <p>
-            Плейлист не привязан. Отметки прослушивания доступны участникам со
-            своим плейлистом.
-          </p>
-        )}
-        <h3>Показывать всем</h3>
-        <p>
-          Включённые категории видны и гостям. Скрытые комментарии останутся
-          личными.
-        </p>
-        {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-          <button
-            className="switch-row"
-            key={k}
-            role="switch"
-            aria-checked={me[k]}
-            disabled={action.isPending}
-            onClick={() =>
-              action.mutate({ type: "privacy", key: k, value: !me[k] })
-            }
-          >
-            {labels[k]}
-            <span />
-          </button>
-        ))}
-        <button
-          className="social-btn"
-          disabled={action.isPending}
-          onClick={() => action.mutate("logout")}
-        >
-          <LogOut size={17} />
-          Выйти
-        </button>
-      </Panel>
-    </Dialog.Root>
+    <Link
+      href="/profile"
+      className="find telegram"
+      title="Профиль и приватность"
+    >
+      <Avatar src={me.avatar} />
+      <span className="truncate">{me.name}</span>
+      <ChevronRight className="ml-auto" size={18} />
+    </Link>
+  );
+}
+
+export function useVisibility(trackId: string | null) {
+  const { me, exceptions } = useActivity();
+  const settings = trackId ? exceptions.get(trackId) : undefined;
+  return {
+    likePublic: me?.publicLikes && !settings?.hideLike,
+    commentsPublic: me?.publicComments && !settings?.hideComments,
+  };
+}
+
+export function TrackPrivacy({
+  id,
+  setting,
+}: {
+  id: string;
+  setting: "hideLike" | "hideComments";
+}) {
+  const { exceptions, action } = useActivity();
+  const hidden = !!exceptions.get(id)?.[setting];
+  return (
+    <button
+      className="switch-row track-privacy"
+      role="switch"
+      aria-checked={hidden}
+      disabled={action.isPending}
+      onClick={() =>
+        action.mutate({
+          type: "trackPrivacy",
+          trackId: id,
+          key: setting,
+          value: !hidden,
+        })
+      }
+    >
+      {setting === "hideLike"
+        ? "Скрыть лайк"
+        : "Скрыть мои комментарии к треку"}
+      <span />
+    </button>
   );
 }
 
@@ -334,10 +350,11 @@ function Editor({
   note?: Note;
   close?: () => void;
 }) {
-  const { me, action } = useActivity();
+  const { action } = useActivity();
+  const { commentsPublic } = useVisibility(playlist ? null : id);
   const [body, set] = useState(note?.body ?? "");
   const [hidden, hide] = useState(note?.hidden ?? false);
-  const visible = me?.publicComments && !hidden;
+  const visible = commentsPublic && !hidden;
   return (
     <form
       onSubmit={(e) => {
@@ -396,8 +413,17 @@ function Editor({
     </form>
   );
 }
-function Discussion({ id, playlist }: { id: string; playlist: boolean }) {
+function Discussion({
+  id,
+  playlist,
+  linked,
+}: {
+  id: string;
+  playlist: boolean;
+  linked?: string;
+}) {
   const { me, marks, hearts, notes, action } = useActivity();
+  const { likePublic, commentsPublic } = useVisibility(playlist ? null : id);
   const [editing, edit] = useState("");
   const mark = marks[id]?.find((x) => x.mine);
   const liked = !!hearts[id]?.some((x) => x.mine);
@@ -446,9 +472,24 @@ function Discussion({ id, playlist }: { id: string; playlist: boolean }) {
           )}
         </div>
       )}
+      {!playlist && me && (
+        <div className="track-settings">
+          <TrackPrivacy id={id} setting="hideLike" />
+          <TrackPrivacy id={id} setting="hideComments" />
+          <p>
+            Действует во всех плейлистах, в том числе для будущих комментариев.
+            Открыть категорию для всех можно в профиле.
+          </p>
+        </div>
+      )}
       {!playlist &&
         [
-          ...(hearts[id] ?? []).map((x) => ({ ...x, text: "Нравится" })),
+          ...(hearts[id] ?? []).map((x) => ({
+            ...x,
+            text: x.mine
+              ? "Нравится · " + (likePublic ? "Видно всем" : "Только вы")
+              : "Нравится",
+          })),
           ...(marks[id] ?? []).map((x) => ({
             ...x,
             text: x.viaPlaylist ? "В составе плейлиста" : "Прослушано",
@@ -463,13 +504,18 @@ function Discussion({ id, playlist }: { id: string; playlist: boolean }) {
       <h3>Комментарии</h3>
       {!notes[id]?.length && <p>Пока нет комментариев</p>}
       {notes[id]?.map((n) => (
-        <article key={n.id}>
+        <article
+          key={n.id}
+          id={"comment-" + n.id}
+          tabIndex={-1}
+          data-linked={n.id === linked || undefined}
+        >
           <div className="byline">
             <Avatar src={n.avatar} />
             <b>{n.name}</b>
             {n.mine && (
               <small>
-                {n.hidden || !me?.publicComments ? (
+                {n.hidden || !commentsPublic ? (
                   <Lock size={14} aria-label="Только вы" />
                 ) : (
                   <Globe size={14} aria-label="Видно всем" />
@@ -514,6 +560,32 @@ function Discussion({ id, playlist }: { id: string; playlist: boolean }) {
         </p>
       )}
     </>
+  );
+}
+export function LinkedComment({
+  note,
+  title,
+  close,
+}: {
+  note: Note;
+  title: string;
+  close: () => void;
+}) {
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Panel title={title}>
+        <Discussion
+          id={note.trackId ?? note.playlistId!}
+          playlist={!!note.playlistId}
+          linked={note.id}
+        />
+      </Panel>
+    </Dialog.Root>
   );
 }
 export function TrackActivity({ id, title }: { id: string; title: string }) {

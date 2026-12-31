@@ -230,3 +230,86 @@ window.onYouTubeIframeAPIReady()`,
   await page.getByTitle("Включить звук").click();
   await expect(slider).toHaveValue("25");
 });
+
+test("profile follows shared recordings to each playlist and only lists my activity", async ({
+  page,
+  baseURL,
+}) => {
+  const library = await (await page.request.get("/collection")).json();
+  const first = library.people[0].tracks[0];
+  const last = library.people[1].tracks.at(-1);
+  const trackId = library.trackIds[first.id];
+  library.trackIds[last.id] = trackId;
+  first.n = last.n = "ОченьДлинноеНазвание".repeat(6);
+  library.playlists[1].title = "Длинный плейлист ".repeat(6);
+  const mine = { name: "Анна", mine: true, trackId };
+  const other = { name: "Михаил", mine: false, trackId };
+  const notes = Array.from({ length: 12 }, (_, i) => ({
+    ...other,
+    id: String(i),
+    body: "Чужой комментарий " + i,
+  }));
+  notes.push({ ...mine, id: "mine", body: "Мой комментарий" });
+  let signedIn = true;
+  await page.route("**/*", (r) =>
+    r.request().url().startsWith(baseURL!) ? r.continue() : r.abort(),
+  );
+  await page.route("**/catalog?*", (r) => r.fulfill({ json: {} }));
+  await page.route("**/collection", (r) => r.fulfill({ json: library }));
+  await page.route("**/auth/telegram/session", (r) => {
+    if (r.request().method() === "DELETE") {
+      signedIn = false;
+      return r.fulfill({ status: 204 });
+    }
+    return r.fulfill({
+      json: {
+        enabled: true,
+        profiles: [],
+        exceptions: [],
+        me: signedIn
+          ? { name: mine.name, id: "me", playlistId: library.playlists[0].id }
+          : null,
+        hearts: signedIn ? [mine, other] : [other],
+        marks: signedIn ? [mine, other] : [other],
+        notes: signedIn ? notes : [],
+      },
+    });
+  });
+  await mockSpotify(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/playlists/" + library.playlists[0].slug);
+  await page.locator(".primary").click();
+  await expect(page.locator("footer iframe")).toBeVisible();
+  await page.locator(".bottom").getByText("Профиль").click();
+  await expect(page.locator(".listen-total strong")).toHaveText("1");
+  await expect(page.locator(".profile-items li")).toHaveCount(1);
+  await expect(page.locator("footer iframe")).toBeVisible();
+  await expect(page.locator("footer .now")).toContainText(first.n);
+  expect(
+    await page
+      .locator("main")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  const second = page.locator(".activity-places a").nth(1);
+  await expect(second).toHaveAttribute(
+    "href",
+    "/playlists/" + library.playlists[1].slug + "#track-" + last.id,
+  );
+  await second.click();
+  await expect(page.locator(".track[data-linked]")).toBeInViewport();
+  await page.goBack();
+  await page.getByRole("link", { name: "1 комментарий" }).click();
+  await expect(page.locator(".profile-items")).not.toContainText(
+    "Чужой комментарий",
+  );
+  await second.click();
+  await expect(page.locator("article[data-linked]")).toBeInViewport();
+  await expect(page.locator("article[data-linked]")).toContainText(
+    "Мой комментарий",
+  );
+  await page.goBack();
+  await expect(page.locator(".comment-body")).toHaveText("Мой комментарий");
+  await page.getByRole("button", { name: "Выйти" }).click();
+  await expect(page.locator("main")).toContainText("Войдите, чтобы увидеть");
+  await expect(page.locator(".profile-items")).toHaveCount(0);
+});

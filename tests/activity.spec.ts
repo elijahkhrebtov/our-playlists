@@ -103,6 +103,53 @@ test("Telegram links are stable and activity is private per category and author"
       hidden: false,
     });
     expect((await activity(db)).notes).toHaveLength(2);
+    const hide = (key: "hideLike" | "hideComments", value: boolean) =>
+      change(db, a, { type: "trackPrivacy", key, value, trackId });
+    await hide("hideLike", true);
+    expect((await activity(db)).hearts).toHaveLength(0);
+    expect((await activity(db)).notes).toHaveLength(2);
+    await hide("hideComments", true);
+    await change(db, a, {
+      type: "comment",
+      target: "track",
+      id: trackId,
+      body: "Ещё",
+      hidden: false,
+    });
+    await change(db, a, { type: "like", trackId: other, value: true });
+    await change(db, b, {
+      type: "trackPrivacy",
+      trackId,
+      key: "hideComments",
+      value: false,
+    });
+    expect(await activity(db, b)).toMatchObject({
+      exceptions: [],
+      hearts: [{ trackId: other }],
+      notes: [{ playlistId }],
+    });
+    expect(await activity(db)).toMatchObject({
+      exceptions: [],
+      hearts: [{ trackId: other }],
+      notes: [{ playlistId }],
+    });
+    const own = await activity(db, a);
+    expect(own.exceptions).toEqual([
+      { trackId, hideLike: true, hideComments: true },
+    ]);
+    expect(own.notes).toHaveLength(3);
+    expect(own.hearts).toHaveLength(2);
+    await hide("hideLike", false);
+    expect((await activity(db)).hearts).toHaveLength(2);
+    expect((await activity(db)).notes).toHaveLength(1);
+    await change(db, a, { type: "edit", id, body: "Личное", hidden: true });
+    await hide("hideComments", false);
+    expect((await activity(db)).notes.map((n) => n.body)).toEqual([
+      "<b>text</b>",
+      "Ещё",
+    ]);
+    await change(db, a, { type: "privacy", key: "publicLikes", value: false });
+    expect((await activity(db)).hearts).toHaveLength(0);
     await change(db, a, { type: "delete", id });
     await change(db, a, { type: "privacy", key: "publicListens", value: true });
     await change(db, a, { type: "bulk", playlistId, value: false });
@@ -192,13 +239,14 @@ test("profile switches, listening and plain text comments on mobile", async ({
     await expect(page.getByRole("dialog")).toContainText("В составе плейлиста");
     await page.keyboard.press("Escape");
     await page.getByTitle("Профиль и приватность").click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.locator(".profile-empty")).toBeVisible();
     await expect(page.getByRole("switch")).toHaveCount(3);
     await page.getByRole("switch", { name: "Комментарии" }).click();
     await expect(
       page.getByRole("switch", { name: "Комментарии" }),
     ).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Escape");
-    await page.locator("aside .playlist-link").first().click();
+    await page.locator(".profile-page header a").click();
     await expect(page).toHaveURL(/playlists\//);
     await expect(page.locator(".hero .mine")).toBeVisible();
     await expect(page.locator(".hero .owner")).toContainText("Анна");
@@ -230,6 +278,47 @@ test("profile switches, listening and plain text comments on mobile", async ({
     await dialog.getByRole("textbox").fill("Другой текст");
     await dialog.getByText("Сохранить").click();
     await expect(dialog.locator("article")).toContainText("Другой текст");
+    await page.keyboard.press("Escape");
+    await page.locator(".bottom").getByText("Профиль").click();
+    await expect(page.locator(".listen-total strong")).toHaveText(
+      String(ids.length),
+    );
+    await expect(page.locator(".listen-detail b").first()).toHaveText("1");
+    await expect(page.locator(".listen-detail b").nth(1)).toHaveText(
+      String(ids.length - 1),
+    );
+    const items = page.locator(".profile-items");
+    await expect(items.locator("li")).toHaveCount(1);
+    await expect(items).toContainText(data.people[0].tracks[0].n);
+    await items.getByRole("switch", { name: "Скрыть лайк" }).click();
+    await page.getByRole("switch", { name: "Лайки", exact: true }).click();
+    await expect(items).toContainText("Только вы");
+    await items.locator(".activity-heading").click();
+    await expect(page.locator(".track[data-linked]")).toBeInViewport();
+    await page.goBack();
+    await page.getByRole("link", { name: "1 комментарий" }).click();
+    await expect(items).toContainText("Только вы");
+    await items.getByRole("switch").click();
+    await expect(items.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await items.getByText("Другой текст").click();
+    await expect(page).toHaveURL(/#comment-/);
+    await expect(dialog.locator("article[data-linked]")).toBeInViewport();
+    await page.reload();
+    await expect(dialog.locator("article[data-linked]")).toContainText(
+      "Другой текст",
+    );
+    await expect(dialog.getByRole("switch")).toHaveCount(2);
+    await expect(dialog.getByRole("switch").first()).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(dialog.getByRole("switch").last()).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     page.once("dialog", (d) => d.accept());
     await dialog.getByText("Удалить").click();
     await expect(dialog.locator("article")).toHaveCount(0);
@@ -245,6 +334,15 @@ test("profile switches, listening and plain text comments on mobile", async ({
     expect(guest.notes).toMatchObject([{ playlistId, body: "О плейлисте" }]);
     expect(guest.hearts).toHaveLength(0);
     expect(guest.marks).toHaveLength(0);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1080, height: 760 });
+    await page.getByTitle("Профиль и приватность").click();
+    await page.getByRole("link", { name: "1 комментарий" }).click();
+    await expect(items).toContainText("Видно всем");
+    await items.getByText("О плейлисте").click();
+    await expect(dialog.locator("article[data-linked]")).toHaveText(
+      /О плейлисте/,
+    );
     await page.keyboard.press("Escape");
     await signOut(db, first.token);
     await page.locator(".activity-icon").first().click();
