@@ -4,6 +4,7 @@ import "server-only";
 import { collection } from "../../db/collection";
 import { taste } from "../../db/taste";
 import { genreProfiles } from "../../db/genres";
+import { wordProfiles } from "../../db/words";
 import { db } from "../../db";
 import { sources, tracks } from "../../db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -59,6 +60,7 @@ export async function GET(
     }
     if (endpoint === "taste") return json(await taste());
     if (endpoint === "genres") return json(await genreProfiles());
+    if (endpoint === "words") return json(await wordProfiles());
     if (endpoint === "file" && path) return await audio(req, path);
     if (endpoint === "catalog") {
       const ids = [...new Set(q.split(","))];

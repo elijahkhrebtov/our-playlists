@@ -199,6 +199,15 @@ export const audioFeatures = pgTable("audio_features", {
   importedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });
 
+// Word counts only. The lyrics themselves are never stored.
+export const trackWords = pgTable("track_words", {
+  trackId: uuid()
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+  words: jsonb().$type<import("../lib/words").WordCounts>().notNull(),
+  importedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+});
+
 export const trackGenres = pgTable("track_genres", {
   trackId: uuid()
     .primaryKey()

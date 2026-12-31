@@ -13,7 +13,8 @@
     "spotify:check": "node --env-file=.env --import tsx scripts/check-spotify.ts",
     "db:links": "node --env-file=.env --import tsx scripts/link-playlists.ts",
     "db:features": "node --env-file=.env --import tsx scripts/features.ts",
-    "db:genres": "node --env-file=.env --import tsx scripts/genres.ts"
+    "db:genres": "node --env-file=.env --import tsx scripts/genres.ts",
+    "db:words": "node --env-file=.env --import tsx scripts/words.ts"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "~6.0.0",

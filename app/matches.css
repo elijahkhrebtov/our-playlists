@@ -1364,3 +1364,31 @@
     margin-left: 60px;
   }
 }
+.word-columns {
+  display: grid;
+  gap: 0 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.word-columns > section {
+  min-width: 0;
+}
+.artist-stats.word-stats summary b {
+  width: 32px;
+}
+.gloss {
+  color: var(--sub);
+  font-size: 13px;
+}
+.heat .gloss {
+  display: block;
+  font-size: 11px;
+}
+.word-songs {
+  padding: 12px 0;
+}
+.heat .axis > span {
+  max-width: 100px;
+}
+.heat .in-top {
+  font-weight: 750;
+}
