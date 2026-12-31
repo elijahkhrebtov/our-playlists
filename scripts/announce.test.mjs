@@ -45,9 +45,10 @@ test("checking the target never posts or changes bot settings", async () => {
     ["getMe", "getChat", "getChatMember"],
   );
 });
-test("post plain text to the selected topic only", async () => {
+test("post plain text with a link to the live library in the selected topic", async () => {
   const { calls, request } = fixture();
-  await telegram("--send", "<текст>", env, request);
+  const result = await telegram("--send", "<текст>", env, request);
+  assert.equal(result.messageId, 10);
   assert.deepEqual(
     calls.filter((c) => c.method === "sendMessage").map((c) => c.body),
     [
@@ -55,6 +56,16 @@ test("post plain text to the selected topic only", async () => {
         chat_id: "-42",
         message_thread_id: 17,
         text: "<текст>",
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: "Открыть Фонотеку",
+                url: "https://our-playlists.vercel.app/",
+              },
+            ],
+          ],
+        },
         link_preview_options: { is_disabled: true },
       },
     ],

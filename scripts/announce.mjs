@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+const appLink = {
+  text: "Открыть Фонотеку",
+  url: "https://our-playlists.vercel.app/",
+};
+export const replyMarkup = { inline_keyboard: [[appLink]] };
+
 export function announcement(markdown) {
   const entry = markdown.trim().split(/^## +/m)[1]?.trim();
   if (!entry) throw Error("В CHANGELOG.md нет записи с заголовком ##");
@@ -68,12 +74,14 @@ export async function telegram(mode, text, env, request = fetch) {
   if (mode === "--check")
     return { username: bot.username, title: target.title };
   if (mode !== "--send") throw Error("Неизвестный режим");
-  await call("sendMessage", {
+  const message = await call("sendMessage", {
     chat_id: chat,
     ...(topic && { message_thread_id: Number(topic) }),
     text,
+    reply_markup: replyMarkup,
     link_preview_options: { is_disabled: true },
   });
+  return { messageId: message.message_id };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -82,14 +90,15 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const text = announcement(
       readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"),
     );
-    if (mode === "--preview") console.log(text);
+    if (mode === "--preview")
+      console.log(`${text}\n\n[${appLink.text}] ${appLink.url}`);
     else {
-      const group = await telegram(mode, text, process.env);
-      if (group)
+      const result = await telegram(mode, text, process.env);
+      if (mode === "--check")
         console.log(
-          `@${group.username} может писать в группу «${group.title}». Сообщения не отправлялись.`,
+          `@${result.username} может писать в группу «${result.title}». Сообщения не отправлялись.`,
         );
-      else console.log("Объявление отправлено");
+      else console.log(`Объявление отправлено, сообщение №${result.messageId}`);
     }
   } catch (error) {
     console.error(error.message);
